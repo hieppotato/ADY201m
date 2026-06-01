@@ -1,0 +1,21 @@
+-- Lọc Trạng Thái Giao Hàng
+-- SELECT DISTINCT
+--     order_status
+-- FROM
+--     olist_orders_dataset
+    
+--Tạo VIEW Lọc Ra Những Đơn Hàng Đã Giao Thành Công
+CREATE VIEW Cleaned_Orders AS
+SELECT
+    order_id,
+    customer_id,
+    order_status,
+    order_purchase_timestamp,
+    order_delivered_customer_date,
+    order_estimated_delivery_date
+FROM
+    olist_orders_dataset
+WHERE
+    order_status = N'delivered'
+    AND order_delivered_customer_date IS NOT NULL
+    AND order_delivered_customer_date >= order_purchase_timestamp

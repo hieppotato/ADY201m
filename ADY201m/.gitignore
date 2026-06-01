@@ -1,0 +1,11 @@
+# --- BỎ QUA DỮ LIỆU THÔ ---
+# Bỏ qua bất kỳ thư mục nào tên là Data và toàn bộ file csv, excel
+**/Data/
+*.csv
+*.xlsx
+
+# --- BỎ QUA CÁC FILE RÁC CỦA PYTHON & VS CODE ---
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.vscode/
