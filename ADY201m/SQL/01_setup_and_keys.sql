@@ -9,7 +9,7 @@ WITH CTE AS (
     SELECT geolocation_zip_code_prefix,
            ROW_NUMBER() OVER(
                PARTITION BY geolocation_zip_code_prefix 
-               ORDER BY geolocation_zip_code_prefix
+               ORDER BY (SELECT NULL)
            ) as row_num
     FROM olist_geolocation_dataset
 )
@@ -116,4 +116,19 @@ ADD CONSTRAINT FK_Payments_Orders FOREIGN KEY (order_id) REFERENCES olist_orders
 GO
 ALTER TABLE olist_order_reviews_dataset 
 ADD CONSTRAINT FK_Reviews_Orders FOREIGN KEY (order_id) REFERENCES olist_orders_dataset(order_id);
+GO
+
+CREATE INDEX IX_Orders_CustomerID ON olist_orders_dataset(customer_id);
+GO
+CREATE INDEX IX_OrderItems_ProductID ON olist_order_items_dataset(product_id);
+GO
+CREATE INDEX IX_OrderItems_SellerID ON olist_order_items_dataset(seller_id);
+GO
+CREATE INDEX IX_Payments_OrderID ON olist_order_payments_dataset(order_id);
+GO
+CREATE INDEX IX_Reviews_OrderID ON olist_order_reviews_dataset(order_id);
+GO
+CREATE INDEX IX_Customers_ZipCode ON olist_customers_dataset(customer_zip_code_prefix);
+GO
+CREATE INDEX IX_Sellers_ZipCode ON olist_sellers_dataset(seller_zip_code_prefix);
 GO

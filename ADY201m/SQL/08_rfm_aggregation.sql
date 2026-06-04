@@ -40,3 +40,4 @@ CROSS JOIN (
 ) AS r
 GROUP BY 
     c.customer_unique_id
+
