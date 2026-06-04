@@ -20,7 +20,7 @@
 -- GROUP BY 
 --     c.customer_unique_id;
 
-CREATE VIEW RFM_Aggregation AS
+-- CREATE VIEW RFM_Aggregation AS
 SELECT 
     c.customer_unique_id,
     -- Tính Recency bằng cách lấy max ngày mua của khách trừ đi ref_date từ bảng nối chéo

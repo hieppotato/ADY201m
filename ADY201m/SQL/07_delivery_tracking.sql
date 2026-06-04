@@ -1,4 +1,4 @@
-CREATE VIEW Delivery_Tracking AS
+-- CREATE VIEW Delivery_Tracking AS
 SELECT 
     c.customer_state,
     -- Tính số ngày giao hàng trung bình

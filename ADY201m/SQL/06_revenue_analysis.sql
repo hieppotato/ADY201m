@@ -1,4 +1,4 @@
-CREATE VIEW Revenue_Analysis AS
+-- CREATE VIEW Revenue_Analysis AS
 SELECT 
     YEAR(o.order_purchase_timestamp) AS order_year,
     MONTH(o.order_purchase_timestamp) AS order_month,
