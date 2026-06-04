@@ -15,3 +15,4 @@ FROM olist_order_payments_dataset
 WHERE 
     payment_value > 0
     AND payment_type != N'not_defined'
+
