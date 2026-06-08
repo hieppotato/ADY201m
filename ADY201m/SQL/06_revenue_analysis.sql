@@ -1,15 +1,22 @@
 -- CREATE VIEW Revenue_Analysis AS
-SELECT 
-    YEAR(o.order_purchase_timestamp) AS order_year,
-    MONTH(o.order_purchase_timestamp) AS order_month,
-    -- Đếm số lượng đơn hàng (Dùng DISTINCT để tránh đếm trùng)
-    COUNT(DISTINCT o.order_id) AS total_orders,
-    -- Tính tổng giá trị các mặt hàng bán được
-    SUM(i.price) AS total_revenue
+SELECT
+    -- CỘT THÊM MỚI: Tách năm, quý, tháng đặt hàng
+    YEAR(o.order_purchase_timestamp) AS [year],
+    DATEPART(quarter, o.order_purchase_timestamp) AS [quarter],
+    MONTH(o.order_purchase_timestamp) AS [month],
+    -- CỘT THÊM MỚI: Tổng tiền sản phẩm
+    SUM(i.price) AS product_revenue,
+    -- CỘT THÊM MỚI: Tổng tiền phí vận chuyển
+    SUM(i.freight_value) AS freight_revenue,
+    -- CỘT THÊM MỚI: Tổng doanh thu gộp (Tiền hàng + Phí ship)
+    SUM(i.price + i.freight_value) AS total_revenue,
+    -- CỘT THÊM MỚI: Tổng số đơn hàng trong tháng/quý
+    COUNT(DISTINCT o.order_id) AS orders_count
 FROM
-    Cleaned_Orders AS o
-JOIN Cleaned_Orders_Items AS i
-    ON o.order_id = i.order_id
-GROUP BY 
+    Cleaned_Orders o
+JOIN
+    Cleaned_Orders_Items i ON o.order_id = i.order_id
+GROUP BY
     YEAR(o.order_purchase_timestamp),
-    MONTH(o.order_purchase_timestamp)
+    DATEPART(quarter, o.order_purchase_timestamp),
+    MONTH(o.order_purchase_timestamp);

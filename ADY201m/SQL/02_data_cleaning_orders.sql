@@ -12,10 +12,13 @@ SELECT
     order_status,
     order_purchase_timestamp,
     order_delivered_customer_date,
-    order_estimated_delivery_date
+    order_estimated_delivery_date,
+    -- Tính toán số ngày giao nhận thực tế:
+    DATEDIFF(day, order_purchase_timestamp, order_delivered_customer_date) AS delivery_duration_days
 FROM
     olist_orders_dataset
 WHERE
     order_status = N'delivered'
     AND order_delivered_customer_date IS NOT NULL
-    AND order_delivered_customer_date >= order_purchase_timestamp
+    -- Loại bỏ lỗi dữ liệu ngày nhận trước ngày mua (giá trị âm):
+    AND order_delivered_customer_date >= order_purchase_timestamp;
