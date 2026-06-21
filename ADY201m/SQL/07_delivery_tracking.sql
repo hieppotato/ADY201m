@@ -1,4 +1,4 @@
--- CREATE VIEW Delivery_Tracking AS
+--CREATE VIEW Delivery_Tracking AS
 
 SELECT
     c.customer_state AS state,
@@ -19,3 +19,5 @@ WHERE
     DATEDIFF(day, o.order_purchase_timestamp, o.order_delivered_customer_date) BETWEEN 0 AND 60
 GROUP BY
     c.customer_state;
+
+   

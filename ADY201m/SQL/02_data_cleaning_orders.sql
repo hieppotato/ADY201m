@@ -6,6 +6,7 @@
     
 --Tạo VIEW Lọc Ra Những Đơn Hàng Đã Giao Thành Công
 -- CREATE VIEW Cleaned_Orders AS
+
 SELECT
     order_id,
     customer_id,

@@ -20,7 +20,7 @@
 -- GROUP BY 
 --     c.customer_unique_id;
 
--- CREATE VIEW RFM_Aggregation AS
+--CREATE VIEW RFM_Aggregation AS
 WITH ReferenceDate AS (
     -- Lấy ngày đặt hàng lớn nhất trong hệ thống cộng thêm 1 ngày làm mốc so sánh
     SELECT DATEADD(day, 1, MAX(order_purchase_timestamp)) AS ref_date 
