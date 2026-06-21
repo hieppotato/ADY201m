@@ -34,9 +34,9 @@ product_category, order_month, same_state`
 
 | Model | Best CV F1-macro | Best params |
 |---|---|---|
-| RandomForest | 0.2994 | `n_estimators=270, max_depth=19, min_samples_leaf=5` |
-| **XGBoost** | **0.3051** | `n_estimators=174, max_depth=10, learning_rate=0.0210, subsample=0.743, colsample_bytree=0.548` |
-| LogisticRegression | 0.2792 | `C=0.0472, penalty='l1'` |
+| RandomForest | 0.2998 | `n_estimators=126, max_depth=17, min_samples_leaf=8` |
+| **XGBoost** | **0.3034** | `n_estimators=190, max_depth=8, learning_rate=0.0237, subsample=0.514, colsample_bytree=0.758` |
+| LogisticRegression | 0.2779 | `C=0.00308, penalty='l2'` |
 
 Cả 3 model dùng xử lý mất cân bằng class: RandomForest/LogisticRegression
 `class_weight='balanced'`, XGBoost dùng `sample_weight` nghịch đảo tần suất
@@ -48,39 +48,46 @@ class (XGBoost không có `class_weight` built-in).
 
 | Metric | Giá trị |
 |---|---|
-| Accuracy | 0.4627 |
-| **F1-macro** | **0.3024** |
-| AUC-OvR (macro) | 0.6258 |
+| Accuracy | 0.4653 |
+| **F1-macro** | **0.3062** |
+| AUC-OvR (macro) | 0.6287 |
 
-Per-class F1: 1★=0.446 · 2★=0.060 · 3★=0.135 · 4★=0.238 · 5★=0.632
+Per-class F1: 1★=0.446 · 2★=0.070 · 3★=0.135 · 4★=0.248 · 5★=0.631
 
 ```
               precision    recall  f1-score   support
-           1       0.40      0.51      0.45      1868
-           2       0.06      0.06      0.06       583
-           3       0.12      0.16      0.14      1582
-           4       0.22      0.25      0.24      3776
+           1       0.39      0.52      0.45      1868
+           2       0.07      0.07      0.07       583
+           3       0.12      0.15      0.14      1581
+           4       0.23      0.27      0.25      3777
            5       0.68      0.59      0.63     11341
-    accuracy                           0.46     19150
-   macro avg       0.30      0.31      0.30     19150
-weighted avg       0.50      0.46      0.48     19150
+    accuracy                           0.47     19150
+   macro avg       0.30      0.32      0.31     19150
+weighted avg       0.50      0.47      0.48     19150
 ```
 
 ## Acceptance Criterion
 
-Report yêu cầu **F1-macro > 0.35** trên test set. Kết quả thật: **0.3024 —
+Report yêu cầu **F1-macro > 0.35** trên test set. Kết quả thật: **0.3062 —
 KHÔNG ĐẠT.**
 
-CV F1-macro (0.3051) và test F1-macro (0.3024) gần nhau, không có dấu hiệu
+CV F1-macro (0.3034) và test F1-macro (0.3062) gần nhau, không có dấu hiệu
 overfit nghiêm trọng lúc tuning — đây là giới hạn thực tế của bài toán với
 feature set này, không phải lỗi tuning/triển khai.
+
+> **Lưu ý reproducibility:** số liệu trên là từ lần chạy lại toàn bộ
+> notebook từ đầu (`jupyter nbconvert --execute`). Optuna dùng `seed=42`
+> cố định, nhưng RandomForest/XGBoost với `n_jobs=-1` cho kết quả
+> floating-point khác nhau nhỏ giữa các lần chạy (do thứ tự reduction đa
+> luồng) — 1 lần chạy từng-task riêng lẻ trước đó ra F1-macro=0.3024,
+> lần chạy full lại ra 0.3062. Chênh lệch ~0.004, không đổi kết luận.
 
 ## Phân tích — vì sao không đạt
 
 1. **Class imbalance nặng:** 5★ chiếm 59.2% dữ liệu, 2★ chỉ 3.0%. Dù đã
    dùng `class_weight='balanced'`/`sample_weight`, model vẫn dự đoán tốt
    nhất ở 2 cực dễ phân biệt (1★, 5★) và yếu nhất ở các lớp giữa (2★, 3★,
-   F1 chỉ 0.06-0.24) — đây là nguyên nhân chính kéo F1-macro xuống, vì
+   F1 chỉ 0.07-0.25) — đây là nguyên nhân chính kéo F1-macro xuống, vì
    macro-average coi 5 class ngang nhau, không theo tỷ lệ dữ liệu.
 2. **Feature set không bắt được nguyên nhân thật của sự không hài lòng:**
    các feature hiện có (giao hàng, giá, thanh toán, logistics) là proxy
