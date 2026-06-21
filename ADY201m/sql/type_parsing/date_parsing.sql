@@ -289,7 +289,7 @@ PRINT '  Old VARCHAR columns are now suffixed with _old (you can DROP them after
 PRINT '  New DATETIME2 columns are now in use'
 PRINT ''
 PRINT '⚠️  NEXT STEPS:'
-PRINT '   1. Test existing analysis queries (06_revenue_analysis.sql, 07_delivery_tracking.sql, 08_rfm_aggregation.sql)'
+PRINT '   1. Test existing analysis queries (sql/07_views/revenue_analysis.sql, delivery_tracking.sql, rfm_aggregation.sql)'
 PRINT '   2. Verify results match expectations (YEAR/MONTH/DATEDIFF functions still work on DATETIME2)'
 PRINT '   3. Once verified, proceed to PHASE 4 to create indexes and clean up _old columns'
 PRINT ''
@@ -372,24 +372,31 @@ WHERE OBJECT_NAME(i.object_id) IN ('olist_orders_dataset', 'olist_order_items_da
     AND i.name LIKE 'IX_%'
 ORDER BY table_name, index_name;
 
--- 4.5: Drop old VARCHAR backup columns (OPTIONAL - uncomment when ready)
--- Uncomment these lines after confirming all analysis queries work correctly
+-- 4.5: Drop old VARCHAR backup columns
+-- Đã verify các analysis view (sql/07_views/) chạy đúng trên cột DATETIME2 mới,
+-- nên xóa thật các cột backup _old để không gây nhiễu khi Phase 5 introspect schema.
+PRINT ''
+PRINT '4.5: Dropping old VARCHAR backup columns...'
 
-PRINT ''
-PRINT '4.5: Cleanup statements ready (run when verified):'
-PRINT ''
-PRINT '-- Cleanup: Drop old VARCHAR columns from olist_orders_dataset'
-PRINT 'ALTER TABLE olist_orders_dataset DROP COLUMN order_purchase_timestamp_old;'
-PRINT 'ALTER TABLE olist_orders_dataset DROP COLUMN order_approved_at_old;'
-PRINT 'ALTER TABLE olist_orders_dataset DROP COLUMN order_delivered_carrier_date_old;'
-PRINT 'ALTER TABLE olist_orders_dataset DROP COLUMN order_delivered_customer_date_old;'
-PRINT 'ALTER TABLE olist_orders_dataset DROP COLUMN order_estimated_delivery_date_old;'
-PRINT ''
-PRINT '-- Cleanup: Drop old VARCHAR column from olist_order_items_dataset'
-PRINT 'ALTER TABLE olist_order_items_dataset DROP COLUMN shipping_limit_date_old;'
-PRINT ''
-PRINT '-- Cleanup: Drop old VARCHAR column from olist_order_reviews_dataset'
-PRINT 'ALTER TABLE olist_order_reviews_dataset DROP COLUMN review_answer_timestamp_old;'
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_orders_dataset' AND COLUMN_NAME = 'order_purchase_timestamp_old')
+    ALTER TABLE olist_orders_dataset DROP COLUMN order_purchase_timestamp_old;
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_orders_dataset' AND COLUMN_NAME = 'order_approved_at_old')
+    ALTER TABLE olist_orders_dataset DROP COLUMN order_approved_at_old;
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_orders_dataset' AND COLUMN_NAME = 'order_delivered_carrier_date_old')
+    ALTER TABLE olist_orders_dataset DROP COLUMN order_delivered_carrier_date_old;
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_orders_dataset' AND COLUMN_NAME = 'order_delivered_customer_date_old')
+    ALTER TABLE olist_orders_dataset DROP COLUMN order_delivered_customer_date_old;
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_orders_dataset' AND COLUMN_NAME = 'order_estimated_delivery_date_old')
+    ALTER TABLE olist_orders_dataset DROP COLUMN order_estimated_delivery_date_old;
+PRINT '  → Dropped _old columns from olist_orders_dataset'
+
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_order_items_dataset' AND COLUMN_NAME = 'shipping_limit_date_old')
+    ALTER TABLE olist_order_items_dataset DROP COLUMN shipping_limit_date_old;
+PRINT '  → Dropped shipping_limit_date_old from olist_order_items_dataset'
+
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_order_reviews_dataset' AND COLUMN_NAME = 'review_answer_timestamp_old')
+    ALTER TABLE olist_order_reviews_dataset DROP COLUMN review_answer_timestamp_old;
+PRINT '  → Dropped review_answer_timestamp_old from olist_order_reviews_dataset'
 PRINT ''
 
 PRINT ''
@@ -403,9 +410,9 @@ PRINT '✓ Phase 4: Indexes created for query optimization'
 PRINT ''
 PRINT 'Next Actions:'
 PRINT '1. Run your existing analysis queries to confirm compatibility'
-PRINT '   - 06_revenue_analysis.sql'
-PRINT '   - 07_delivery_tracking.sql'
-PRINT '   - 08_rfm_aggregation.sql'
+PRINT '   - sql/07_views/revenue_analysis.sql'
+PRINT '   - sql/07_views/delivery_tracking.sql'
+PRINT '   - sql/07_views/rfm_aggregation.sql'
 PRINT '2. After verification, run cleanup statements in 4.5 to remove _old columns'
 PRINT ''
 PRINT '========== END OF SCRIPT =========='

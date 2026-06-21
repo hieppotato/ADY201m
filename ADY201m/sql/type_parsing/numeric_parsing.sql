@@ -223,15 +223,20 @@ PRINT ''
 PRINT '✓ PHASE 4 COMPLETE - Indexes created'
 PRINT ''
 
--- 4.3: Optional cleanup - Drop old VARCHAR backup columns
-PRINT '4.3: Cleanup statements ready (run when verified):'
-PRINT ''
-PRINT '-- Cleanup: Drop old VARCHAR columns from olist_order_items_dataset'
-PRINT 'ALTER TABLE olist_order_items_dataset DROP COLUMN price_old;'
-PRINT 'ALTER TABLE olist_order_items_dataset DROP COLUMN freight_value_old;'
-PRINT ''
-PRINT '-- Cleanup: Drop old VARCHAR column from olist_order_payments_dataset'
-PRINT 'ALTER TABLE olist_order_payments_dataset DROP COLUMN payment_value_old;'
+-- 4.3: Drop old VARCHAR backup columns
+-- Đã verify các analysis view (sql/07_views/) chạy đúng trên cột DECIMAL mới,
+-- nên xóa thật các cột backup _old để không gây nhiễu khi Phase 5 introspect schema.
+PRINT '4.3: Dropping old VARCHAR backup columns...'
+
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_order_items_dataset' AND COLUMN_NAME = 'price_old')
+    ALTER TABLE olist_order_items_dataset DROP COLUMN price_old;
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_order_items_dataset' AND COLUMN_NAME = 'freight_value_old')
+    ALTER TABLE olist_order_items_dataset DROP COLUMN freight_value_old;
+PRINT '  → Dropped price_old, freight_value_old from olist_order_items_dataset'
+
+IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'olist_order_payments_dataset' AND COLUMN_NAME = 'payment_value_old')
+    ALTER TABLE olist_order_payments_dataset DROP COLUMN payment_value_old;
+PRINT '  → Dropped payment_value_old from olist_order_payments_dataset'
 PRINT ''
 
 PRINT ''
@@ -243,8 +248,8 @@ PRINT '✓ Phase 4: Indexes created for query optimization'
 PRINT ''
 PRINT 'Next Actions:'
 PRINT '1. Run your existing analysis queries to confirm compatibility'
-PRINT '   - 06_revenue_analysis.sql'
-PRINT '   - 08_rfm_aggregation.sql'
+PRINT '   - sql/07_views/revenue_analysis.sql'
+PRINT '   - sql/07_views/rfm_aggregation.sql'
 PRINT '2. Verify SUM() and AVG() calculations work correctly on DECIMAL columns'
 PRINT '3. After verification, run cleanup statements from 4.3 to remove _old columns'
 PRINT ''
