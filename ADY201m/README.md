@@ -4,11 +4,14 @@ Pipeline phân tích dữ liệu Olist Brazilian E-Commerce: SQL Server cho data
 
 ## Cấu trúc
 
-- `SQL/` — script tạo schema, làm sạch dữ liệu (01-05) và các view phân tích (06-08), theo thứ tự chạy. `SQL/type_parsing/` chứa script kiểm tra/parse kiểu dữ liệu.
-- `Notebook/` — notebook import dữ liệu, EDA, preprocessing.
+- `sql/` — script tạo schema, làm sạch dữ liệu (01-06) theo thứ tự chạy. `sql/00_ingest_check.sql` chạy ngay sau khi nạp CSV để audit row count/% NULL/duplicate. `sql/07_views/` chứa 5 view phân tích (revenue, delivery, rfm_aggregation, payment_methods, rfm_segments). `sql/08_model_features.sql` tạo view feature cho ML (Phase 5). `sql/type_parsing/` chứa script kiểm tra/parse kiểu dữ liệu.
+- `notebooks/` — notebook import dữ liệu, EDA, modeling (Phase 5).
+- `src/` — module Python dùng chung giữa notebook và dashboard (hiện có `db.py` — kết nối SQL Server).
 - `dashboard/` — Streamlit app (`app.py`, `pages/`, `utils/`).
-- `Data/` — CSV gốc từ Kaggle + artifact sinh ra từ notebook (không commit, xem `.gitignore`).
-- `docs/` — báo cáo thiết kế pipeline, giải thích project, báo cáo EDA.
+- `data/` — CSV gốc từ Kaggle + artifact sinh ra từ notebook (không commit, xem `.gitignore`).
+- `models/` — model artifact đã train (`review_score_model.pkl`), không commit (build artifact, xem `.gitignore`) — chạy `notebooks/04_modeling_review_score.ipynb` để tự sinh ra.
+- `reports/` — kết quả audit/evaluation sinh ra từ pipeline (`audit_report.txt`, `evaluation_report.md`).
+- `docs/` — báo cáo thiết kế pipeline, giải thích project, báo cáo EDA, spec/plan cho Phase 5 (`docs/superpowers/`).
 
 ## Setup
 
@@ -16,9 +19,26 @@ Pipeline phân tích dữ liệu Olist Brazilian E-Commerce: SQL Server cho data
    ```
    pip install -r requirements.txt
    ```
-2. Tạo database SQL Server, chạy các file trong `SQL/` theo thứ tự số (01 → 08) để tạo bảng, làm sạch dữ liệu và tạo các view (`Cleaned_Orders`, `Cleaned_Customers`, `Cleaned_Orders_Payments`, `Cleaned_Orders_Items`, `Revenue_Analysis`, `Delivery_Tracking`, `RFM_Aggregation`).
-3. Copy `.env.example` thành `.env` và chỉnh lại `DB_SERVER` / `DB_NAME` / `DB_DRIVER` nếu khác máy mặc định. Kết nối dùng Windows Authentication, không cần user/pass.
-4. Chạy dashboard:
+2. Tạo database SQL Server, chạy `notebooks/Import_Dataset.ipynb` để nạp 9 file CSV vào bảng raw (xem ghi chú "Vì sao dùng pandas để ingest" ở dưới).
+3. Chạy `sql/00_ingest_check.sql` để audit dữ liệu vừa nạp (kết quả tham khảo: `reports/audit_report.txt`).
+4. Chạy các file trong `sql/01_setup_and_keys.sql` → `sql/06_data_cleaning_reviews.sql` theo thứ tự số, rồi chạy 5 file trong `sql/07_views/` để tạo PK/FK, làm sạch dữ liệu và tạo các view (`Cleaned_Orders`, `Cleaned_Customers`, `Cleaned_Orders_Payments`, `Cleaned_Orders_Items`, `Cleaned_Order_Reviews`, `Revenue_Analysis`, `Delivery_Tracking`, `RFM_Aggregation`, `Payment_Methods_Analysis`, `RFM_Segments`).
+5. Copy `.env.example` thành `.env` và chỉnh lại `DB_SERVER` / `DB_NAME` / `DB_DRIVER` nếu khác máy mặc định. Kết nối dùng Windows Authentication, không cần user/pass.
+6. Chạy dashboard:
    ```
    streamlit run dashboard/app.py
    ```
+7. (Phase 5) Chạy `sql/08_model_features.sql` để tạo view `Model_Features`,
+   rồi chạy `notebooks/04_modeling_review_score.ipynb` để tune (Optuna) +
+   train + lưu `models/review_score_model.pkl`. Kết quả thật: xem
+   `reports/evaluation_report.md`.
+
+## Vì sao dùng pandas để ingest CSV, không dùng `BULK INSERT`
+
+Pipeline này chủ động chọn nạp CSV vào SQL Server bằng `pandas.to_sql()`
+(`notebooks/Import_Dataset.ipynb`) thay vì `BULK INSERT` thuần SQL. Lý do:
+`BULK INSERT` yêu cầu chính tài khoản service của SQL Server phải có quyền
+đọc trực tiếp file CSV trên đĩa — dễ vỡ khi đổi máy/đổi quyền hệ thống, khó
+tái lập cho người khác clone repo về chạy thử. `pandas.to_sql()` qua
+SQLAlchemy chỉ cần Python + ODBC driver, chạy được trên mọi máy có cài
+`requirements.txt`, đánh đổi lại một chút hiệu năng nạp dữ liệu (không đáng
+kể với quy mô dataset này, ~600K dòng tổng cộng).

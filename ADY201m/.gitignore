@@ -1,8 +1,11 @@
 # --- BỎ QUA DỮ LIỆU THÔ ---
-# Bỏ qua bất kỳ thư mục nào tên là Data và toàn bộ file csv, excel
-**/Data/
+# Bỏ qua bất kỳ thư mục nào tên là data và toàn bộ file csv, excel
+**/data/
 *.csv
 *.xlsx
+
+# --- BỎ QUA MODEL ARTIFACT (build artifact, chạy notebook để tự sinh ra) ---
+models/
 
 # --- BỎ QUA CÁC FILE RÁC CỦA PYTHON & VS CODE ---
 __pycache__/
