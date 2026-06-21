@@ -4,14 +4,23 @@ Kết nối SQL Server Express — Windows Authentication (không cần user/pas
 Database: ADY201m_Project_AI2012 trên MYPC\SQLEXPRESS
 """
 
+import os
+
 import streamlit as st
 import pandas as pd
+from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 
+load_dotenv()
+
 # ── Connection string SQL Server (Windows Auth) ────────────────────────────────
+_DB_SERVER = os.getenv("DB_SERVER", "localhost")
+_DB_NAME = os.getenv("DB_NAME", "ADY201m_Project_AI2012")
+_DB_DRIVER = os.getenv("DB_DRIVER", "ODBC Driver 17 for SQL Server")
+
 _CONN_STR = (
-    "mssql+pyodbc://@localhost/ADY201m_Project_AI2012"
-    "?driver=ODBC+Driver+18+for+SQL+Server&trusted_connection=yes&Encrypt=no"
+    f"mssql+pyodbc://@{_DB_SERVER}/{_DB_NAME}"
+    f"?driver={_DB_DRIVER.replace(' ', '+')}&trusted_connection=yes&Encrypt=no"
 )
 
 

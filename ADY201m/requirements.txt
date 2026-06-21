@@ -1,0 +1,9 @@
+streamlit
+pandas
+sqlalchemy
+pyodbc
+python-dotenv
+plotly
+folium
+streamlit-folium
+requests
