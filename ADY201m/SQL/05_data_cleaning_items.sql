@@ -1,5 +1,5 @@
 -- Tạo VIEW Chứa Các Thông Tin Sản Phẩm Hợp Lệ
--- CREATE VIEW Cleaned_Orders_Items AS
+ALTER VIEW Cleaned_Orders_Items AS
 SELECT 
     order_id,
     order_item_id,

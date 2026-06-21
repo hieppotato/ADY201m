@@ -18,7 +18,7 @@ st.title("Business Overview")
 st.caption("Tổng quan kinh doanh · Nhóm A — Xu hướng đơn hàng & Doanh thu")
 
 # ── Data ──────────────────────────────────────────────────────────────────────
-orders   = st.session_state.get("filtered_orders", load_table("olist_orders_dataset"))
+orders   = st.session_state["filtered_orders"] if "filtered_orders" in st.session_state else load_table("olist_orders_dataset")
 pay      = load_view("Cleaned_Orders_Payments")
 revenue  = load_view("Revenue_Analysis")
 
@@ -31,7 +31,7 @@ total_orders  = len(orders)
 aov           = gmv / total_orders if total_orders else 0
 delivered     = (orders["order_status"] == "delivered").sum()
 delivery_rate = delivered / total_orders * 100 if total_orders else 0
-avg_pay       = pay_f.groupby("order_id")["payment_value"].sum().mean()
+avg_pay       = pay_f.groupby("order_id")["payment_value"].sum().mean() if not pay_f.empty else 0
 
 col1, col2, col3, col4, col5 = st.columns(5)
 col1.metric(" GMV",           f"R$ {gmv:,.0f}")

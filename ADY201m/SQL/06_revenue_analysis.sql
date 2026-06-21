@@ -1,4 +1,4 @@
---xCREATE VIEW Revenue_Analysis AS
+ALTER VIEW Revenue_Analysis AS
 SELECT
     -- CỘT THÊM MỚI: Tách năm, quý, tháng đặt hàng
     YEAR(o.order_purchase_timestamp) AS [year],
@@ -14,7 +14,7 @@ SELECT
     COUNT(DISTINCT o.order_id) AS orders_count
 FROM
     Cleaned_Orders o
-JOIN
+LEFT JOIN
     Cleaned_Orders_Items i ON o.order_id = i.order_id
 GROUP BY
     YEAR(o.order_purchase_timestamp),

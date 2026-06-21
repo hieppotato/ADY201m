@@ -19,8 +19,8 @@ st.title(" Customer & Geographic Distribution")
 st.caption("Phân bố địa lý · Nhóm E")
 
 # ── Data ──────────────────────────────────────────────────────────────────────
-customers  = st.session_state.get("filtered_customers", load_table("olist_customers_dataset"))
-orders_raw = st.session_state.get("filtered_orders",   load_table("olist_orders_dataset"))
+customers  = st.session_state["filtered_customers"] if "filtered_customers" in st.session_state else load_table("olist_customers_dataset")
+orders_raw = st.session_state["filtered_orders"] if "filtered_orders" in st.session_state else load_table("olist_orders_dataset")
 sellers    = load_table("olist_sellers_dataset")
 
 orders_c = orders_raw[["order_id", "customer_id"]].merge(

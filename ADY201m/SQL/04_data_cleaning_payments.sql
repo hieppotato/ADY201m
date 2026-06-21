@@ -4,7 +4,7 @@
 -- FROM olist_order_payments_dataset
 
 -- Tạo VIEW Chứa Các Thanh Toán Hợp Lệ
--- CREATE VIEW Cleaned_Orders_Payments AS
+ALTER VIEW Cleaned_Orders_Payments AS
 SELECT 
     order_id,
     payment_sequential,

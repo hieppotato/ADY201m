@@ -1,4 +1,4 @@
---CREATE VIEW Delivery_Tracking AS
+ALTER VIEW Delivery_Tracking AS
 
 SELECT
     c.customer_state AS state,
@@ -12,7 +12,7 @@ SELECT
     COUNT(DISTINCT o.order_id) AS total_orders
 FROM
     Cleaned_Orders o
-JOIN
+LEFT JOIN
     Cleaned_Customers c ON o.customer_id = c.customer_id
 WHERE
     -- Lọc bỏ outliers (các đơn hàng lỗi hoặc bị giao trễ quá 60 ngày)

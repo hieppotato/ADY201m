@@ -19,7 +19,7 @@ st.title(" Payment Analysis")
 st.caption("Phương thức thanh toán · Trả góp · GMV Trend · Nhóm B")
 
 # ── Data ──────────────────────────────────────────────────────────────────────
-orders   = st.session_state.get("filtered_orders", load_table("olist_orders_dataset"))
+orders   = st.session_state["filtered_orders"] if "filtered_orders" in st.session_state else load_table("olist_orders_dataset")
 payments = load_view("Cleaned_Orders_Payments")   # đã lọc value > 0 & type NOT NULL
 pay_f    = payments[payments["order_id"].isin(orders["order_id"])]
 

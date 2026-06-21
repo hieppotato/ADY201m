@@ -22,14 +22,19 @@ orders["order_purchase_timestamp"] = pd.to_datetime(
     orders["order_purchase_timestamp"], errors="coerce"
 )
 
+valid_dates = orders["order_purchase_timestamp"].dropna()
+if valid_dates.empty:
+    st.error("Không đọc được order_purchase_timestamp hợp lệ nào từ olist_orders_dataset.")
+    st.stop()
+
 # ── Sidebar Filters ────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("##  Filters")
     st.markdown("---")
 
     # Date range
-    min_date = orders["order_purchase_timestamp"].min().date()
-    max_date = orders["order_purchase_timestamp"].max().date()
+    min_date = valid_dates.min().date()
+    max_date = valid_dates.max().date()
     date_range = st.date_input(
         " Date Range",
         value=(min_date, max_date),

@@ -20,11 +20,11 @@
 -- GROUP BY 
 --     c.customer_unique_id;
 
---CREATE VIEW RFM_Aggregation AS
+ALTER VIEW RFM_Aggregation AS
 WITH ReferenceDate AS (
     -- Lấy ngày đặt hàng lớn nhất trong hệ thống cộng thêm 1 ngày làm mốc so sánh
-    SELECT DATEADD(day, 1, MAX(order_purchase_timestamp)) AS ref_date 
-    FROM olist_orders_dataset
+    SELECT DATEADD(day, 1, MAX(order_purchase_timestamp)) AS ref_date
+    FROM Cleaned_Orders
 )
 SELECT
     c.customer_unique_id,
@@ -33,12 +33,12 @@ SELECT
     -- CỘT THÊM MỚI 2: Tần suất mua hàng (số lượng đơn hàng duy nhất)
     COUNT(DISTINCT o.order_id) AS frequency,
     -- CỘT THÊM MỚI 3: Tổng giá trị chi tiêu tích lũy của khách hàng
-    SUM(p.payment_value) AS monetary_total
+    ISNULL(SUM(p.payment_value), 0) AS monetary_total
 FROM
     Cleaned_Orders o
 JOIN
     Cleaned_Customers c ON o.customer_id = c.customer_id
-JOIN
+LEFT JOIN
     Cleaned_Orders_Payments p ON o.order_id = p.order_id
 CROSS JOIN
     ReferenceDate r
