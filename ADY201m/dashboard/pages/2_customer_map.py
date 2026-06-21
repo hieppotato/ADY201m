@@ -36,7 +36,7 @@ GEO_URL = (
 if "brazil_geo" not in st.session_state:
     try:
         import os
-        local_path = "../Data/brazil_geo.json"
+        local_path = "../data/brazil_geo.json"
         if os.path.exists(local_path):
             with open(local_path, "r", encoding="utf-8") as f:
                 st.session_state["brazil_geo"] = json.load(f)

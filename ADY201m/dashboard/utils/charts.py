@@ -375,32 +375,17 @@ def chart_weight_vs_freight(items: pd.DataFrame, products: pd.DataFrame):
 
 
 # ── G: RFM ─────────────────────────────────────────────────────────────────────
-
-def add_rfm_segments(rfm: pd.DataFrame) -> pd.DataFrame:
-    """Gán điểm R/F/M và phân loại segment."""
-    df = rfm.copy()
-    df["R"] = pd.qcut(df["recency_days"], q=5, labels=[5, 4, 3, 2, 1]).astype(int)
-    df["F"] = pd.qcut(df["frequency"].rank(method="first"), q=5,
-                      labels=[1, 2, 3, 4, 5]).astype(int)
-    df["M"] = pd.qcut(df["monetary_total"], q=5, labels=[1, 2, 3, 4, 5]).astype(int)
-
-    def _seg(row):
-        if row["R"] >= 4 and row["F"] >= 4:     return "Champions"
-        elif row["R"] >= 3 and row["F"] >= 3:   return "Loyal Customers"
-        elif row["R"] >= 4:                      return "Recent Customers"
-        elif row["F"] >= 3:                      return "Potential Loyalists"
-        elif row["R"] <= 2 and row["F"] <= 2:   return "Lost"
-        else:                                    return "At Risk"
-
-    df["Segment"] = df.apply(_seg, axis=1)
-    return df
-
+# R/F/M score và Segment được tính sẵn trong SQL View `RFM_Segments` (NTILE + CASE WHEN)
+# — các hàm dưới đây chỉ vẽ chart, không tự tính lại.
 
 def chart_rfm_scatter(rfm: pd.DataFrame):
     """G4 — Scatter Recency × Monetary theo Segment."""
-    df = add_rfm_segments(rfm)
+    assert "Segment" in rfm.columns, (
+        "expected RFM_Segments view (R/F/M/Segment columns), got something else "
+        "— check load_view() call (RFM_Aggregation has no Segment column)"
+    )
     fig = px.scatter(
-        df, x="recency_days", y="monetary_total",
+        rfm, x="recency_days", y="monetary_total",
         color="Segment", size="frequency", opacity=0.6, log_y=True,
         title="RFM Customer Segmentation (Recency × Monetary)",
         labels={"recency_days": "Recency (days)",
@@ -413,8 +398,11 @@ def chart_rfm_scatter(rfm: pd.DataFrame):
 
 def chart_rfm_donut(rfm: pd.DataFrame):
     """G6 — Donut tỷ lệ phân khúc khách hàng."""
-    df = add_rfm_segments(rfm)
-    counts = df["Segment"].value_counts().reset_index()
+    assert "Segment" in rfm.columns, (
+        "expected RFM_Segments view (R/F/M/Segment columns), got something else "
+        "— check load_view() call (RFM_Aggregation has no Segment column)"
+    )
+    counts = rfm["Segment"].value_counts().reset_index()
     counts.columns = ["Segment", "count"]
     fig = px.pie(
         counts, names="Segment", values="count", hole=0.45,
@@ -427,8 +415,11 @@ def chart_rfm_donut(rfm: pd.DataFrame):
 
 def chart_rfm_radar(rfm: pd.DataFrame):
     """G5 — Radar chart trung bình R/F/M theo segment."""
-    df = add_rfm_segments(rfm)
-    avg = df.groupby("Segment")[["R", "F", "M"]].mean().reset_index()
+    assert "Segment" in rfm.columns, (
+        "expected RFM_Segments view (R/F/M/Segment columns), got something else "
+        "— check load_view() call (RFM_Aggregation has no Segment column)"
+    )
+    avg = rfm.groupby("Segment")[["R", "F", "M"]].mean().reset_index()
     categories = ["R (Recency)", "F (Frequency)", "M (Monetary)"]
 
     fig = go.Figure()
