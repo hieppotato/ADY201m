@@ -9,7 +9,7 @@ Pipeline phân tích dữ liệu Olist Brazilian E-Commerce: SQL Server cho data
 - `src/` — module Python dùng chung giữa notebook và dashboard (hiện có `db.py` — kết nối SQL Server).
 - `dashboard/` — Streamlit app (`app.py`, `pages/`, `utils/`).
 - `data/` — CSV gốc từ Kaggle + artifact sinh ra từ notebook (không commit, xem `.gitignore`).
-- `models/` — model artifact đã train (`review_score_model.pkl`), không commit (build artifact, xem `.gitignore`) — chạy `notebooks/04_modeling_review_score.ipynb` để tự sinh ra.
+- `models/` — model artifact đã train (`review_score_model.pkl` cho 5-class, `dissatisfaction_model.pkl` cho nhị phân "không hài lòng"), không commit (build artifact, xem `.gitignore`) — chạy `notebooks/04_modeling_review_score.ipynb` để tự sinh ra.
 - `reports/` — kết quả audit/evaluation sinh ra từ pipeline (`audit_report.txt`, `evaluation_report.md`).
 - `docs/` — báo cáo thiết kế pipeline, giải thích project, báo cáo EDA, spec/plan cho Phase 5 (`docs/superpowers/`).
 
@@ -27,10 +27,12 @@ Pipeline phân tích dữ liệu Olist Brazilian E-Commerce: SQL Server cho data
    ```
    streamlit run dashboard/app.py
    ```
-7. (Phase 5) Chạy `sql/08_model_features.sql` để tạo view `Model_Features`,
-   rồi chạy `notebooks/04_modeling_review_score.ipynb` để tune (Optuna) +
-   train + lưu `models/review_score_model.pkl`. Kết quả thật: xem
-   `reports/evaluation_report.md`.
+7. (Phase 5) Chạy `sql/08_model_features.sql` để tạo view `Model_Features`
+   (đã enrich: timestamp đơn hàng, thuộc tính sản phẩm, tổng thanh toán), rồi
+   chạy `notebooks/04_modeling_review_score.ipynb` để tune (Optuna) + train 2
+   model: 5-class review_score (`review_score_model.pkl`) và nhị phân "không hài
+   lòng" (`dissatisfaction_model.pkl`, deliverable chính — ROC-AUC ≈ 0.72).
+   Kết quả thật: xem `reports/evaluation_report.md`.
 
 ## Vì sao dùng pandas để ingest CSV, không dùng `BULK INSERT`
 

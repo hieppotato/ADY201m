@@ -1,120 +1,132 @@
-# Evaluation Report — Model A: Review Score Prediction
+# Evaluation Report — Model A: Review Score / Dissatisfaction Prediction
 
-> Phase 5, Model A. Số liệu trong báo cáo này là kết quả thật từ
-> `notebooks/04_modeling_review_score.ipynb` chạy trên `Model_Features`
-> view (SQL Server, `ADY201m_Project_AI2012`), không phải số mẫu.
+> Phase 5, Model A. Số liệu là kết quả thật từ
+> `notebooks/04_modeling_review_score.ipynb` chạy trên view `Model_Features`
+> (SQL Server, `ADY201m_Project_AI2012`), không phải số mẫu. Notebook huấn luyện
+> **2 model** trên cùng feature set: (A1) 5-class review_score và (A2) nhị phân
+> "không hài lòng" — A2 là deliverable chính, đúng business goal của report.
 
 ## Quyết định data leakage
 
-`review_comment_message`/`review_comment_title` bị loại khỏi feature set.
-Hai cột này được khách viết CÙNG LÚC với lúc chấm `review_score` — sentiment
-của text gần như paraphrase lại điểm số, nên đưa vào model sẽ làm offline
-metric tăng ảo, nhưng model tạo ra sẽ KHÔNG dùng được cho mục tiêu thật của
-report: *"dự báo sự không hài lòng của khách hàng TRƯỚC KHI nó xảy ra"* —
-tại thời điểm cần dự đoán (ngay sau khi giao hàng), review text chưa tồn
-tại. Xem chi tiết:
-`docs/superpowers/specs/2026-06-21-phase5-model-a-review-score-design.md`.
+`review_comment_message`/`review_comment_title` bị loại khỏi feature set. Hai cột
+này được khách viết CÙNG LÚC với lúc chấm `review_score` — sentiment của text gần
+như paraphrase lại điểm số, nên đưa vào model sẽ làm metric tăng ảo nhưng model
+KHÔNG dùng được cho mục tiêu thật: *"dự báo sự không hài lòng của khách hàng TRƯỚC
+KHI nó xảy ra"* — tại thời điểm cần dự đoán (ngay sau khi giao hàng) review text
+chưa tồn tại. Mọi feature dùng đều known-at-prediction-time.
 
-## Dữ liệu
+## Dữ liệu & feature set
 
-- Nguồn: view `Model_Features` — 95,746 đơn hàng, 0 NULL ở mọi cột.
-- Phân phối class (review_score): 1★=9,341 (9.8%) · 2★=2,915 (3.0%) ·
-  3★=7,907 (8.3%) · 4★=18,882 (19.7%) · 5★=56,701 (59.2%) — lệch nặng về 5★.
-- Split: 80/20 stratified theo review_score, `random_state=42` →
-  train 76,596 / test 19,150 (tỷ lệ class giống nhau giữa 2 tập, đã verify).
+- Nguồn: view `Model_Features` — 95,746 đơn hàng (1 dòng/đơn, không fan-out).
+- Phân phối review_score: 1★=9.8% · 2★=3.0% · 3★=8.3% · 4★=19.7% · 5★=59.2%
+  (lệch nặng về 5★). Gộp nhị phân: "không hài lòng" (1-3★) = **21.1%**.
+- Split 80/20 stratified, `random_state=42` → train 76,596 / test 19,150.
 
-## Feature set (đã loại bỏ leakage, xem spec để biết lý do từng feature)
+Feature (28 cột sau feature engineering, KHÔNG có review text):
 
-Numeric: `delivery_days, delivery_delay_days, price, freight_value,
-freight_ratio, item_count, seller_count, payment_installments`
-Categorical (OneHotEncoder): `payment_type, customer_state, seller_state,
-product_category, order_month, same_state`
+- **Logistics/thời gian:** `delivery_days, delivery_delay_days, delivered_late,
+  approval_hours, handover_days, estimated_delivery_days, estimate_buffer_days`
+- **Giá/thanh toán:** `price, freight_value, freight_ratio, price_per_item,
+  total_payment_value, payment_to_price_ratio, payment_count, payment_installments,
+  has_voucher, payment_type`
+- **Sản phẩm:** `item_count, seller_count, avg_photos_qty, avg_description_length,
+  avg_product_weight_g, avg_product_volume_cm3, product_category`
+- **Khác:** `customer_state, seller_state, same_state, order_month`
 
-## Hyperparameter tuning (Optuna, TPE sampler, 30 trials/model, 5-fold StratifiedKFold CV, scoring=F1-macro)
+So với phiên bản đầu (13 feature), đã enrich thêm timestamp đơn hàng, thuộc tính
+sản phẩm và tổng thanh toán. Numeric branch có `SimpleImputer(median)` (vài feature
+mới có NULL < 1.4%).
 
-| Model | Best CV F1-macro | Best params |
-|---|---|---|
-| RandomForest | 0.2998 | `n_estimators=126, max_depth=17, min_samples_leaf=8` |
-| **XGBoost** | **0.3034** | `n_estimators=190, max_depth=8, learning_rate=0.0237, subsample=0.514, colsample_bytree=0.758` |
-| LogisticRegression | 0.2779 | `C=0.00308, penalty='l2'` |
+## Tuning (Optuna, TPE seed=42, 30 trials/model, 5-fold StratifiedKFold)
 
-Cả 3 model dùng xử lý mất cân bằng class: RandomForest/LogisticRegression
-`class_weight='balanced'`, XGBoost dùng `sample_weight` nghịch đảo tần suất
-class (XGBoost không có `class_weight` built-in).
+3 thuật toán mỗi bài toán: RandomForest, XGBoost, LogisticRegression. Xử lý imbalance:
+RF/LogReg `class_weight='balanced'`; XGBoost `sample_weight` nghịch đảo tần suất
+(5-class) / `scale_pos_weight` (nhị phân). LogReg dùng `solver='lbfgs'` (saga quá
+chậm/không hội tụ trên feature set đã enrich).
 
-**Model được chọn: XGBoost** (CV F1-macro cao nhất).
+---
 
-## Kết quả trên test set (20%, chưa từng thấy lúc tuning)
+## A1 — 5-class review_score
+
+Scoring tuning = F1-macro.
+
+| Model | CV F1-macro |
+|---|---|
+| **RandomForest** | **0.3053** |
+| XGBoost | 0.3037 |
+| LogisticRegression | 0.2993 |
+
+**Model chọn: RandomForest.** Kết quả test:
 
 | Metric | Giá trị |
 |---|---|
-| Accuracy | 0.4653 |
-| **F1-macro** | **0.3062** |
-| AUC-OvR (macro) | 0.6287 |
+| Accuracy | 0.520 |
+| F1-macro | 0.306 |
+| AUC-OvR (macro) | 0.616 |
 
-Per-class F1: 1★=0.446 · 2★=0.070 · 3★=0.135 · 4★=0.248 · 5★=0.631
+Per-class F1: 1★=0.44 · 2★=0.07 · 3★=0.11 · 4★=0.21 · 5★=0.70
+
+**Acceptance (F1-macro > 0.35): KHÔNG ĐẠT (0.306).** Enrich feature đẩy Accuracy từ
+0.465 → 0.520 nhưng F1-macro gần như không đổi: macro-average coi 5 lớp ngang nhau,
+mà 2★/3★ quá hiếm và feature giao dịch không bắt được nguyên nhân thật của điểm
+trung bình. CV ≈ test → là trần của bài toán 5-class, không phải lỗi tuning.
+
+---
+
+## A2 — Nhị phân "không hài lòng" (deliverable chính) — ✅ ĐẠT
+
+Target: `negative = review_score ≤ 3`. Scoring tuning = PR-AUC (`average_precision`,
+phù hợp dữ liệu lệch). Threshold quyết định chọn bằng cách tối đa F1 trên out-of-fold
+proba của train (≈ 0.515), không đụng test set.
+
+| Model | CV PR-AUC |
+|---|---|
+| **XGBoost** | **0.5113** |
+| RandomForest | 0.5092 |
+| LogisticRegression | 0.4854 |
+
+**Model chọn: XGBoost.** Kết quả test:
+
+| Metric | Giá trị | Ngưỡng | Kết quả |
+|---|---|---|---|
+| ROC-AUC | **0.724** | ≥ 0.70 | ✅ ĐẠT |
+| F1 (lớp "không hài lòng") | **0.467** | ≥ 0.45 | ✅ ĐẠT |
+| PR-AUC | 0.517 | baseline ≈ 0.21 | ~2.5× baseline |
+| Accuracy | 0.77 | — | — |
 
 ```
-              precision    recall  f1-score   support
-           1       0.39      0.52      0.45      1868
-           2       0.07      0.07      0.07       583
-           3       0.12      0.15      0.14      1581
-           4       0.23      0.27      0.25      3777
-           5       0.68      0.59      0.63     11341
-    accuracy                           0.47     19150
-   macro avg       0.30      0.32      0.31     19150
-weighted avg       0.50      0.47      0.48     19150
+                       precision    recall  f1-score   support
+      hài lòng (4-5★)       0.86      0.84      0.85     15117
+không hài lòng (1-3★)       0.45      0.49      0.47      4033
+             accuracy                           0.77     19150
+            macro avg       0.65      0.66      0.66     19150
 ```
 
-## Acceptance Criterion
+Confusion matrix `[[TN FP],[FN TP]]`: `[[12708, 2409], [2072, 1961]]` — bắt được
+1,961/4,033 ≈ 49% đơn sẽ bị review thấp tại threshold tối đa F1. Hạ threshold sẽ
+tăng recall (bắt nhiều đơn rủi ro hơn, đổi lại nhiều cảnh báo nhầm) tùy mục tiêu.
 
-Report yêu cầu **F1-macro > 0.35** trên test set. Kết quả thật: **0.3062 —
-KHÔNG ĐẠT.**
+**Vì sao A2 đạt còn A1 không:** gộp về 2 lớp loại bỏ vấn đề phân biệt 2★/3★/4★
+(các lớp giữa gần như không tách được bằng feature giao dịch), tập trung vào tín
+hiệu rõ nhất (hài lòng vs không) — đúng câu hỏi kinh doanh report đặt ra, và vẫn
+không leakage nên dùng được thực tế.
 
-CV F1-macro (0.3034) và test F1-macro (0.3062) gần nhau, không có dấu hiệu
-overfit nghiêm trọng lúc tuning — đây là giới hạn thực tế của bài toán với
-feature set này, không phải lỗi tuning/triển khai.
+## Reproducibility
 
-> **Lưu ý reproducibility:** số liệu trên là từ lần chạy lại toàn bộ
-> notebook từ đầu (`jupyter nbconvert --execute`). Optuna dùng `seed=42`
-> cố định, nhưng RandomForest/XGBoost với `n_jobs=-1` cho kết quả
-> floating-point khác nhau nhỏ giữa các lần chạy (do thứ tự reduction đa
-> luồng) — 1 lần chạy từng-task riêng lẻ trước đó ra F1-macro=0.3024,
-> lần chạy full lại ra 0.3062. Chênh lệch ~0.004, không đổi kết luận.
+Optuna seed=42 cố định, nhưng RF/XGB với `n_jobs=-1` cho chênh lệch floating-point
+nhỏ giữa các lần chạy (thứ tự reduction đa luồng): F1-macro 5-class dao động
+~0.305-0.309, ROC-AUC nhị phân ~0.72. Không đổi kết luận (A2 đạt cả 2 ngưỡng).
 
-## Phân tích — vì sao không đạt
+## Đề xuất cải thiện tiếp
 
-1. **Class imbalance nặng:** 5★ chiếm 59.2% dữ liệu, 2★ chỉ 3.0%. Dù đã
-   dùng `class_weight='balanced'`/`sample_weight`, model vẫn dự đoán tốt
-   nhất ở 2 cực dễ phân biệt (1★, 5★) và yếu nhất ở các lớp giữa (2★, 3★,
-   F1 chỉ 0.07-0.25) — đây là nguyên nhân chính kéo F1-macro xuống, vì
-   macro-average coi 5 class ngang nhau, không theo tỷ lệ dữ liệu.
-2. **Feature set không bắt được nguyên nhân thật của sự không hài lòng:**
-   các feature hiện có (giao hàng, giá, thanh toán, logistics) là proxy
-   gián tiếp cho trải nghiệm khách hàng — phần lớn lý do khách cho điểm
-   thấp (sản phẩm lỗi, không đúng mô tả, dịch vụ seller...) không nằm
-   trong dữ liệu giao dịch có sẵn, và việc loại review text (leakage) làm
-   mất đi nguồn thông tin trực tiếp nhất, đổi lại để model có thể dùng
-   được thực tế (dự đoán trước khi review tồn tại).
-3. **Không phải lỗi tuning:** đã thử 3 thuật toán khác nhau (linear,
-   tree-based, boosting), Optuna 30 trials/model, kết quả tương đối nhất
-   quán (CV ≈ test) — cho thấy đây là giới hạn của bài toán/feature set,
-   không phải do chưa tune đủ.
-
-## Đề xuất cải thiện trong tương lai
-
-- Thêm feature ở mức seller (rating lịch sử của seller, tỷ lệ đơn bị
-  trễ của seller đó) — hiện chưa khai thác được vì cần thêm join/aggregation
-  phức tạp hơn.
-- Thử gộp 2★/3★ thành 1 nhóm "trung bình" (3-class: thấp/trung/cao) để
-  giảm số lớp thiểu số cực nhỏ, đổi lại độ chi tiết của dự đoán.
-- Thử ordinal classification (review_score có thứ tự 1-5, không phải
-  category rời rạc) — nhiều nhóm khác bỏ qua điểm này.
-- Thử SMOTE/oversampling cho 2★/3★ thay vì chỉ class_weight.
+- Thêm feature mức seller (rating lịch sử, tỷ lệ đơn trễ của seller) — cần aggregation
+  phức tạp hơn, cẩn thận leakage thời gian.
+- Calibrate xác suất (Platt/isotonic) nếu cần dùng probability trực tiếp để xếp hạng rủi ro.
+- Thử oversampling (SMOTE) cho lớp thiểu số thay vì chỉ class_weight.
 
 ## Artifacts
 
-- `sql/08_model_features.sql` — view `Model_Features`
-- `notebooks/04_modeling_review_score.ipynb` — toàn bộ pipeline
-- `models/review_score_model.pkl` — model XGBoost đã train (không commit
-  vào git, xem `.gitignore` — chạy lại notebook để tự sinh ra)
+- `sql/08_model_features.sql` — view `Model_Features` (đã enrich)
+- `notebooks/04_modeling_review_score.ipynb` — toàn bộ pipeline 2 model
+- `models/review_score_model.pkl` — RandomForest 5-class (không commit, xem `.gitignore`)
+- `models/dissatisfaction_model.pkl` — XGBoost nhị phân + threshold (không commit)
