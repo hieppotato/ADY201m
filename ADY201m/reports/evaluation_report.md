@@ -1,10 +1,17 @@
-# Evaluation Report — Model A: Review Score / Dissatisfaction Prediction
+# Evaluation Report — Phase 5 Machine Learning
 
-> Phase 5, Model A. Số liệu là kết quả thật từ
-> `notebooks/04_modeling_review_score.ipynb` chạy trên view `Model_Features`
-> (SQL Server, `ADY201m_Project_AI2012`), không phải số mẫu. Notebook huấn luyện
-> **2 model** trên cùng feature set: (A1) 5-class review_score và (A2) nhị phân
-> "không hài lòng" — A2 là deliverable chính, đúng business goal của report.
+> Số liệu là kết quả thật từ notebook chạy trên SQL Server
+> (`ADY201m_Project_AI2012`), không phải số mẫu. Phase 5 có **2 model** theo
+> `docs/olist_pipeline_report.md`:
+> - **Model A — Dự đoán review score** (`04_modeling_review_score.ipynb`): học có
+>   giám sát trên view `Model_Features`. Notebook train 2 biến thể cùng feature set:
+>   (A1) 5-class review_score và (A2) nhị phân "không hài lòng" — A2 là deliverable
+>   chính, đúng business goal.
+> - **Model B — Phân cụm khách hàng** (`05_clustering_kmeans.ipynb`): KMeans không
+>   giám sát trên RFM gốc (view `RFM_Aggregation`).
+>
+> Toàn bộ logic ML nằm ở `src/` (extract/features/train/evaluate/predict/cluster);
+> notebook chỉ orchestrate.
 
 ## Quyết định data leakage
 
@@ -52,22 +59,22 @@ Scoring tuning = F1-macro.
 
 | Model | CV F1-macro |
 |---|---|
-| **RandomForest** | **0.3053** |
-| XGBoost | 0.3037 |
-| LogisticRegression | 0.2993 |
+| **RandomForest** | **0.3032** |
+| XGBoost | 0.3023 |
+| LogisticRegression | 0.2979 |
 
 **Model chọn: RandomForest.** Kết quả test:
 
 | Metric | Giá trị |
 |---|---|
-| Accuracy | 0.520 |
-| F1-macro | 0.306 |
-| AUC-OvR (macro) | 0.616 |
+| Accuracy | 0.522 |
+| F1-macro | 0.304 |
+| AUC-OvR (macro) | 0.622 |
 
-Per-class F1: 1★=0.44 · 2★=0.07 · 3★=0.11 · 4★=0.21 · 5★=0.70
+Per-class F1: 1★=0.44 · 2★=0.07 · 3★=0.11 · 4★=0.20 · 5★=0.70
 
-**Acceptance (F1-macro > 0.35): KHÔNG ĐẠT (0.306).** Enrich feature đẩy Accuracy từ
-0.465 → 0.520 nhưng F1-macro gần như không đổi: macro-average coi 5 lớp ngang nhau,
+**Acceptance (F1-macro > 0.35): KHÔNG ĐẠT (0.304).** Enrich feature đẩy Accuracy từ
+0.465 → 0.522 nhưng F1-macro gần như không đổi: macro-average coi 5 lớp ngang nhau,
 mà 2★/3★ quá hiếm và feature giao dịch không bắt được nguyên nhân thật của điểm
 trung bình. CV ≈ test → là trần của bài toán 5-class, không phải lỗi tuning.
 
@@ -77,33 +84,33 @@ trung bình. CV ≈ test → là trần của bài toán 5-class, không phải 
 
 Target: `negative = review_score ≤ 3`. Scoring tuning = PR-AUC (`average_precision`,
 phù hợp dữ liệu lệch). Threshold quyết định chọn bằng cách tối đa F1 trên out-of-fold
-proba của train (≈ 0.515), không đụng test set.
+proba của train (≈ 0.523), không đụng test set.
 
 | Model | CV PR-AUC |
 |---|---|
-| **XGBoost** | **0.5113** |
-| RandomForest | 0.5092 |
-| LogisticRegression | 0.4854 |
+| **XGBoost** | **0.5101** |
+| RandomForest | 0.5064 |
+| LogisticRegression | 0.4838 |
 
 **Model chọn: XGBoost.** Kết quả test:
 
 | Metric | Giá trị | Ngưỡng | Kết quả |
 |---|---|---|---|
 | ROC-AUC | **0.724** | ≥ 0.70 | ✅ ĐẠT |
-| F1 (lớp "không hài lòng") | **0.467** | ≥ 0.45 | ✅ ĐẠT |
-| PR-AUC | 0.517 | baseline ≈ 0.21 | ~2.5× baseline |
+| F1 (lớp "không hài lòng") | **0.475** | ≥ 0.45 | ✅ ĐẠT |
+| PR-AUC | 0.526 | baseline ≈ 0.21 | ~2.5× baseline |
 | Accuracy | 0.77 | — | — |
 
 ```
                        precision    recall  f1-score   support
-      hài lòng (4-5★)       0.86      0.84      0.85     15117
-không hài lòng (1-3★)       0.45      0.49      0.47      4033
+      hài lòng (4-5★)       0.86      0.85      0.85     15117
+không hài lòng (1-3★)       0.46      0.49      0.48      4033
              accuracy                           0.77     19150
-            macro avg       0.65      0.66      0.66     19150
+            macro avg       0.66      0.67      0.66     19150
 ```
 
-Confusion matrix `[[TN FP],[FN TP]]`: `[[12708, 2409], [2072, 1961]]` — bắt được
-1,961/4,033 ≈ 49% đơn sẽ bị review thấp tại threshold tối đa F1. Hạ threshold sẽ
+Confusion matrix `[[TN FP],[FN TP]]`: `[[12778, 2339], [2046, 1987]]` — bắt được
+1,987/4,033 ≈ 49% đơn sẽ bị review thấp tại threshold tối đa F1. Hạ threshold sẽ
 tăng recall (bắt nhiều đơn rủi ro hơn, đổi lại nhiều cảnh báo nhầm) tùy mục tiêu.
 
 **Vì sao A2 đạt còn A1 không:** gộp về 2 lớp loại bỏ vấn đề phân biệt 2★/3★/4★
@@ -111,11 +118,44 @@ tăng recall (bắt nhiều đơn rủi ro hơn, đổi lại nhiều cảnh bá
 hiệu rõ nhất (hài lòng vs không) — đúng câu hỏi kinh doanh report đặt ra, và vẫn
 không leakage nên dùng được thực tế.
 
+---
+
+## B — Phân cụm khách hàng (KMeans)
+
+Học **không giám sát** trên RFM gốc (view `RFM_Aggregation`): `recency_days,
+frequency, monetary_total` cho **93,350 khách** (1 dòng/`customer_unique_id`). Pipeline
+= `StandardScaler` → `KMeans(random_state=42, n_init=10)`. Mục tiêu: phân nhóm khách
+quan do data quyết định, bổ sung cho phân khúc rule-based (NTILE) của Phase 3.
+
+**Chọn K bằng Elbow method** (inertia theo K=2..10):
+
+| K | 2 | 3 | **4** | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|
+| inertia (×1000) | 202 | 138 | **92** | 77 | 64 | 54 | 48 | 44 | 40 |
+
+Inertia gãy rõ tới K=4 (giảm ~45k từ K=3) rồi chậm hẳn (K4→5 chỉ -15k) → **chọn K=4**.
+
+**Profile 4 cluster (trung bình R/F/M):**
+
+| Cluster | Số khách | Recency (ngày) | Frequency | Monetary | Diễn giải |
+|---|---|---|---|---|---|
+| 0 | 37,447 | 388 | 1.0 | 134 | Ngủ đông (lâu không mua lại) |
+| 1 | 50,714 | 129 | 1.0 | 134 | Mới/gần đây, giá trị thường |
+| 2 | 2,417 | 240 | 1.0 | **1,161** | Chi tiêu cao (big spender) |
+| 3 | 2,772 | 221 | **2.1** | 290 | Mua lặp lại (loyal/repeat) |
+
+Phân cụm tách rõ 2 nhóm giá trị cao theo 2 chiều khác nhau: cluster 2 (chi tiêu lớn/đơn)
+và cluster 3 (mua nhiều lần) — đúng tinh thần RFM, và khách quan hơn ngưỡng NTILE cố định.
+
+**Acceptance:** elbow plot được vẽ + K xác nhận trước khi train ✅; `kmeans_model.pkl`
+load lại bằng `joblib` và predict khớp (round-trip OK) ✅.
+
 ## Reproducibility
 
 Optuna seed=42 cố định, nhưng RF/XGB với `n_jobs=-1` cho chênh lệch floating-point
 nhỏ giữa các lần chạy (thứ tự reduction đa luồng): F1-macro 5-class dao động
-~0.305-0.309, ROC-AUC nhị phân ~0.72. Không đổi kết luận (A2 đạt cả 2 ngưỡng).
+~0.304-0.309, F1(nhị phân) ~0.47, ROC-AUC nhị phân ~0.72. Không đổi kết luận (A2 đạt
+cả 2 ngưỡng). Model B (KMeans) `random_state=42` + `n_init=10` → ổn định giữa các lần chạy.
 
 ## Đề xuất cải thiện tiếp
 
@@ -126,7 +166,10 @@ nhỏ giữa các lần chạy (thứ tự reduction đa luồng): F1-macro 5-cl
 
 ## Artifacts
 
-- `sql/08_model_features.sql` — view `Model_Features` (đã enrich)
-- `notebooks/04_modeling_review_score.ipynb` — toàn bộ pipeline 2 model
+- `sql/08_model_features.sql` — view `Model_Features` (đã enrich); `sql/07_views/rfm_aggregation.sql` — RFM gốc cho Model B
+- `src/{extract,features,train,evaluate,predict,cluster}.py` — pipeline ML tách module (notebook gọi vào đây)
+- `notebooks/04_modeling_review_score.ipynb` — orchestrator Model A (2 biến thể)
+- `notebooks/05_clustering_kmeans.ipynb` — orchestrator Model B (KMeans + elbow + 3D scatter)
 - `models/review_score_model.pkl` — RandomForest 5-class (không commit, xem `.gitignore`)
 - `models/dissatisfaction_model.pkl` — XGBoost nhị phân + threshold (không commit)
+- `models/kmeans_model.pkl` — KMeans K=4 (pipeline gồm scaler, không commit)

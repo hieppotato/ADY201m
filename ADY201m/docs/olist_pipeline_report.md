@@ -455,10 +455,10 @@ Biến toàn bộ kết quả phân tích và ML model thành sản phẩm có t
 - [ ] Charts có title, axis label, legend rõ ràng
 
 ### Phase 5 — ML
-- [ ] Review score model F1-macro > 0.35 trên held-out test set
-- [ ] Elbow plot được vẽ và K được xác nhận trước khi train KMeans
-- [ ] Cả hai file `.pkl` load được bằng `joblib.load()` không lỗi
-- [ ] `reports/evaluation_report.md` có đủ metrics và interpretation
+- [ ] Review score model F1-macro > 0.35 trên held-out test set — **KHÔNG ĐẠT (0.304)**: trần thực tế của bài toán 5-class (imbalance nặng); đã reframe sang model nhị phân "không hài lòng" (ROC-AUC 0.72, F1 0.47 — đạt) làm deliverable chính. Xem `reports/evaluation_report.md`.
+- [x] Elbow plot được vẽ và K được xác nhận trước khi train KMeans (K=4)
+- [x] Cả ba file `.pkl` (review_score, dissatisfaction, kmeans) load được bằng `joblib.load()` không lỗi (round-trip assert trong notebook)
+- [x] `reports/evaluation_report.md` có đủ metrics và interpretation (Model A + Model B)
 
 ### Phase 6 — Dashboard
 - [ ] `streamlit run dashboard/app.py` chạy không lỗi

@@ -5,11 +5,11 @@ Pipeline phân tích dữ liệu Olist Brazilian E-Commerce: SQL Server cho data
 ## Cấu trúc
 
 - `sql/` — script tạo schema, làm sạch dữ liệu (01-06) theo thứ tự chạy. `sql/00_ingest_check.sql` chạy ngay sau khi nạp CSV để audit row count/% NULL/duplicate. `sql/07_views/` chứa 5 view phân tích (revenue, delivery, rfm_aggregation, payment_methods, rfm_segments). `sql/08_model_features.sql` tạo view feature cho ML (Phase 5). `sql/type_parsing/` chứa script kiểm tra/parse kiểu dữ liệu.
-- `notebooks/` — notebook import dữ liệu, EDA, modeling (Phase 5).
-- `src/` — module Python dùng chung giữa notebook và dashboard (hiện có `db.py` — kết nối SQL Server).
+- `notebooks/` — notebook import dữ liệu, EDA, modeling (Phase 5): `04_modeling_review_score.ipynb` (Model A — dự đoán review score / "không hài lòng"), `05_clustering_kmeans.ipynb` (Model B — phân cụm khách hàng KMeans).
+- `src/` — module Python dùng chung giữa notebook và dashboard. `db.py` (kết nối SQL Server) + pipeline ML Phase 5 tách theo trách nhiệm: `extract.py` (đọc view feature), `features.py` (feature engineering + preprocessor), `train.py` (tuning Optuna 2 model), `evaluate.py` (metric + threshold), `predict.py` (nạp `.pkl` + dự đoán đơn mới). Notebook 04 chỉ orchestrate các module này.
 - `dashboard/` — Streamlit app (`app.py`, `pages/`, `utils/`).
 - `data/` — CSV gốc từ Kaggle + artifact sinh ra từ notebook (không commit, xem `.gitignore`).
-- `models/` — model artifact đã train (`review_score_model.pkl` cho 5-class, `dissatisfaction_model.pkl` cho nhị phân "không hài lòng"), không commit (build artifact, xem `.gitignore`) — chạy `notebooks/04_modeling_review_score.ipynb` để tự sinh ra.
+- `models/` — model artifact đã train (`review_score_model.pkl` cho 5-class, `dissatisfaction_model.pkl` cho nhị phân "không hài lòng", `kmeans_model.pkl` cho phân cụm khách hàng), không commit (build artifact, xem `.gitignore`) — chạy `notebooks/04_*` và `notebooks/05_*` để tự sinh ra.
 - `reports/` — kết quả audit/evaluation sinh ra từ pipeline (`audit_report.txt`, `evaluation_report.md`).
 - `docs/` — báo cáo thiết kế pipeline, giải thích project, báo cáo EDA, spec/plan cho Phase 5 (`docs/superpowers/`).
 
@@ -27,11 +27,16 @@ Pipeline phân tích dữ liệu Olist Brazilian E-Commerce: SQL Server cho data
    ```
    streamlit run dashboard/app.py
    ```
-7. (Phase 5) Chạy `sql/08_model_features.sql` để tạo view `Model_Features`
-   (đã enrich: timestamp đơn hàng, thuộc tính sản phẩm, tổng thanh toán), rồi
-   chạy `notebooks/04_modeling_review_score.ipynb` để tune (Optuna) + train 2
-   model: 5-class review_score (`review_score_model.pkl`) và nhị phân "không hài
-   lòng" (`dissatisfaction_model.pkl`, deliverable chính — ROC-AUC ≈ 0.72).
+7. (Phase 5) Hai model:
+   - **Model A** — chạy `sql/08_model_features.sql` để tạo view `Model_Features`
+     (đã enrich: timestamp đơn hàng, thuộc tính sản phẩm, tổng thanh toán), rồi
+     chạy `notebooks/04_modeling_review_score.ipynb` để tune (Optuna) + train
+     5-class review_score (`review_score_model.pkl`) và nhị phân "không hài lòng"
+     (`dissatisfaction_model.pkl`, deliverable chính — ROC-AUC ≈ 0.72).
+   - **Model B** — chạy `notebooks/05_clustering_kmeans.ipynb` để phân cụm khách
+     hàng bằng KMeans trên RFM gốc (view `RFM_Aggregation`): Elbow chọn K=4, lưu
+     `kmeans_model.pkl`.
+
    Kết quả thật: xem `reports/evaluation_report.md`.
 
 ## Vì sao dùng pandas để ingest CSV, không dùng `BULK INSERT`
