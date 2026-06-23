@@ -116,7 +116,8 @@ mức rủi ro) · `POST /predict/review-score` · `POST /predict/segment` (RFM 
 sql/                01–06 cleaning · 07_views/ · 08_model_features.sql
 src/                clean · db · extract · features · train_model · evaluate ·
                     segment · predict · diagnostics · interpret   (logic dùng chung)
-notebooks/          01–03 EDA · 04 Model A · 05/08 Model B · 06 overfit/underfit · 07 SHAP+threshold
+notebooks/          00 setup (import/connect) · 01–03 EDA · 04 Model A · 05/08 Model B ·
+                    06 overfit/underfit · 07 SHAP+threshold
 serve/              api.py (FastAPI) · streamlit_demo.py (demo predict)
 dashboard/          Streamlit EDA app (app.py, pages/, utils/)
 models/             *.pkl (build artifact — không commit, chạy notebook để sinh)
@@ -130,7 +131,7 @@ docs/               báo cáo thiết kế pipeline + spec/plan Phase 5
 pip install -r requirements.txt
 ```
 
-1. Tạo DB SQL Server, chạy `notebooks/Import_Dataset.ipynb` nạp 9 CSV (xem "Vì sao dùng
+1. Tạo DB SQL Server, chạy `notebooks/00_import_dataset.ipynb` nạp 9 CSV (xem "Vì sao dùng
    pandas" bên dưới).
 2. `sql/00_ingest_check.sql` audit dữ liệu (tham khảo `reports/audit_report.txt`).
 3. Làm sạch + view: `python -m src.clean` (hoặc chạy tay `sql/01–06` rồi `sql/07_views/`),
