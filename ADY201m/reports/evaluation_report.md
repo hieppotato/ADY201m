@@ -10,7 +10,7 @@
 > - **Model B — Phân cụm khách hàng** (`05_clustering_kmeans.ipynb`): KMeans không
 >   giám sát trên RFM gốc (view `RFM_Aggregation`).
 >
-> Toàn bộ logic ML nằm ở `src/` (extract/features/train/evaluate/predict/cluster);
+> Toàn bộ logic ML nằm ở `src/` (extract/features/train_model/evaluate/predict/segment);
 > notebook chỉ orchestrate.
 
 ## Quyết định data leakage
@@ -150,6 +150,114 @@ và cluster 3 (mua nhiều lần) — đúng tinh thần RFM, và khách quan h�
 **Acceptance:** elbow plot được vẽ + K xác nhận trước khi train ✅; `kmeans_model.pkl`
 load lại bằng `joblib` và predict khớp (round-trip OK) ✅.
 
+### Cải thiện Model B: validate K + log-transform RFM
+
+Logic ở `src/segment.py` (`cluster_scores`, `make_cluster_pipeline(log=True)`),
+orchestrate ở `notebooks/08_clustering_improve.ipynb`.
+
+**1. Validate K khách quan** (silhouette cao = tốt, Davies-Bouldin thấp = tốt; chỉ so
+trong CÙNG không gian). K=2 cao nhất nhưng chỉ tách "outlier vs phần còn lại". Trong
+K≥3, **K=4** là điểm tốt nhất ở không gian raw (silhouette 0.49, DB 0.68) → **xác nhận
+khách quan** lựa chọn K=4 từ Elbow.
+
+**2. Log-transform R/F/M.** `monetary_total` lệch phải nặng (median 108, max 13,664) →
+KMeans thô **phí cả 1 cụm chỉ để cô lập ~2,400 khách chi tiêu cực lớn**, còn ~88k khách
+chia 2 cụm chỉ khác recency (monetary gần như bằng nhau ~134). Sau `log1p`, monetary phân
+hoá cho TOÀN BỘ khách thành các tầng giá trị:
+
+| | RAW K=4 (cụm theo monetary) | LOG K=4 (cụm theo monetary) |
+|---|---|---|
+| Cụm 1 | 50,714 — R129 M134 | 16,327 — R43 **M134** (mới) |
+| Cụm 2 | 37,447 — R388 M134 | 42,126 — R288 **M68** (giá trị thấp) |
+| Cụm 3 | 2,772 — R221 F2.1 M290 | 32,096 — R274 **M296** (giá trị cao) |
+| Cụm 4 | **2,417 — M1,161** (outlier) | 2,801 — R221 F2.1 M309 (repeat) |
+
+LOG cho phân khúc cân bằng & hữu dụng hơn (tầng giá trị thấp/trung/cao chéo recency) thay
+vì lãng phí 1 cụm cho outlier. Silhouette LOG thấp hơn chỉ vì đã bỏ "độ tách giả" của
+outlier — đánh đổi đúng để có ý nghĩa kinh doanh. → lưu `models/kmeans_log_model.pkl`
+(giữ nguyên `kmeans_model.pkl` gốc).
+
+**3. Gắn cluster với hành động** (bản LOG):
+
+| Cụm | Hành động |
+|---|---|
+| Khách mới/đang hoạt động (R gần, 1 lần) | Onboarding, cross/upsell, đẩy thành trung thành |
+| Giá trị thấp đang nguội (R xa, M thấp) | Win-back chi phí thấp (email, ưu đãi nhẹ) |
+| Giá trị cao đang nguội (R xa, M cao) | Ưu tiên win-back cá nhân hoá — mất nhóm này tốn nhất |
+| Trung thành/repeat (F~2.1) | Loyalty program, giữ chân, referral |
+
+## Chẩn đoán Overfitting / Underfitting (Model A)
+
+Overfit/underfit chỉ áp dụng cho **học có giám sát** (Model A). Logic ở
+`src/diagnostics.py`, orchestrate ở `notebooks/06_overfit_underfit_check.ipynb`,
+dùng đúng train/test split của notebook 04.
+
+**1. Train-vs-test gap** (cùng tập train/test 76,596 / 19,150):
+
+| Bài toán (metric) | train | test | gap | Kết luận |
+|---|---|---|---|---|
+| 5-class F1-macro (RandomForest) | 0.317 | 0.318 | ~0 | **Không overfit**; cả hai thấp & dưới 0.35 → high bias (chạm trần imbalance), không phải variance |
+| Nhị phân ROC-AUC (XGBoost) | 0.758 | 0.763 | ~0 | **Tổng quát hoá tốt** — train ≈ test |
+
+Gap ≈ 0 ở cả hai → loại trừ overfitting. 5-class thấp là do **trần của bài toán**
+(2★/3★ quá hiếm, feature giao dịch không bắt được nguyên nhân điểm trung bình),
+đúng với kết luận A1 ở trên — không khắc phục được bằng tune thêm.
+
+**2. Learning curve** (train vs CV theo kích thước tập huấn luyện, mẫu 20k):
+
+- 5-class: train 0.372 / CV 0.304 ở cuối (gap 0.068) — hai đường đều bão hoà ở mức
+  thấp → giới hạn bởi **bias**, thêm dữ liệu không cải thiện nhiều.
+- Nhị phân: train 0.869 / CV 0.691 ở mẫu 15k còn cách nhau, nhưng ở **toàn bộ 76k**
+  (bảng gap trên) train≈test≈0.76 → hai đường **hội tụ khi đủ dữ liệu**, không overfit
+  ở quy mô thật.
+
+**Kỹ thuật đã dùng để chống overfit/underfit:**
+
+- *Chống overfit:* cross-validation 5-fold khi tune (chọn theo điểm validation),
+  giới hạn độ phức tạp (`max_depth`, `min_samples_leaf`), regularization (LogReg `C`,
+  XGBoost `subsample`/`colsample_bytree` < 1), holdout test 20% chỉ chạm 1 lần, loại
+  data leakage (bỏ review text → tránh overfit ảo).
+- *Chống underfit:* enrich feature (timestamp/sản phẩm/thanh toán + feature tỷ lệ),
+  dùng model phi tuyến đủ năng lực (RF/XGBoost), xử lý imbalance
+  (`class_weight`/`scale_pos_weight` để không "lười" đoán lớp đa số), và reframe
+  5-class → nhị phân khi 5-class chạm trần.
+
+## Cải thiện Model A: diễn giải (SHAP) + ngưỡng theo chi phí
+
+Hai cải thiện **vận hành** cho model nhị phân (logic ở `src/evaluate.py` + `src/interpret.py`,
+orchestrate ở `notebooks/07_model_a_interpretability.ipynb`). Không nhằm tăng AUC (model đã
+tổng quát tốt — xem chẩn đoán trên) mà tăng tính **dùng được** và **diễn giải**.
+
+**1. Ngưỡng theo chi phí kinh doanh.** Ngưỡng F1-max (~0.52) cân bằng precision/recall, nhưng
+nếu bỏ sót 1 khách không hài lòng (FN) đắt hơn 1 cảnh báo nhầm (FP), nên hạ ngưỡng. Chọn ngưỡng
+tối thiểu kỳ vọng chi phí trên OOF train, đánh giá trên test:
+
+| Tiêu chí | Ngưỡng | Recall | Precision | FN | FP | Chi phí (5·FN+FP) |
+|---|---|---|---|---|---|---|
+| default 0.5 | 0.500 | 0.543 | 0.454 | 1,844 | 2,637 | 11,857 |
+| F1-max | 0.517 | 0.513 | 0.476 | 1,966 | 2,274 | 12,104 |
+| cost FN:FP = 5:1 | 0.420 | **0.711** | 0.347 | **1,166** | 5,402 | **11,232** |
+
+Khi FN đắt gấp 5 lần FP, ngưỡng tối ưu hạ xuống 0.42 → recall tăng 0.51 → **0.71** (bắt thêm
+~800 đơn rủi ro, giảm FN) với tổng chi phí thấp nhất. Đây là **tham số vận hành**: chọn tỷ lệ
+chi phí theo doanh nghiệp (ngưỡng cao hơn nếu cảnh báo nhầm tốn kém).
+
+**2. SHAP — feature nào đẩy rủi ro.** Dùng TreeSHAP gốc của XGBoost (`pred_contribs`, không cần
+thư viện `shap`). Top feature theo mean|SHAP|:
+
+| Feature | mean&#124;SHAP&#124; |
+|---|---|
+| delivery_delay_days | 0.257 |
+| delivery_days | 0.206 |
+| item_count | 0.165 |
+| estimate_buffer_days | 0.073 |
+| handover_days | 0.046 |
+
+Rủi ro "không hài lòng" **bị chi phối bởi nhóm feature giao hàng** — giao trễ/lâu hơn, buffer
+kỳ vọng hẹp → xác suất review thấp tăng. Đây là **đòn bẩy can thiệp được** (cải thiện tốc độ
+giao + đặt kỳ vọng giao hàng sát thực tế sẽ giảm tỷ lệ không hài lòng). Nhất quán trực giác
+logistics, củng cố độ tin cậy model. (SHAP phản ánh tương quan model học, không khẳng định nhân quả.)
+
 ## Reproducibility
 
 Optuna seed=42 cố định, nhưng RF/XGB với `n_jobs=-1` cho chênh lệch floating-point
@@ -159,17 +267,43 @@ cả 2 ngưỡng). Model B (KMeans) `random_state=42` + `n_init=10` → ổn đ�
 
 ## Đề xuất cải thiện tiếp
 
+**Model A — dự đoán "không hài lòng"** (chẩn đoán cho thấy bias-limited, không overfit
+→ ưu tiên thêm tín hiệu hơn là regularize thêm):
+
 - Thêm feature mức seller (rating lịch sử, tỷ lệ đơn trễ của seller) — cần aggregation
-  phức tạp hơn, cẩn thận leakage thời gian.
+  phức tạp hơn, cẩn thận leakage thời gian (chỉ dùng dữ liệu *trước* thời điểm đơn).
 - Calibrate xác suất (Platt/isotonic) nếu cần dùng probability trực tiếp để xếp hạng rủi ro.
 - Thử oversampling (SMOTE) cho lớp thiểu số thay vì chỉ class_weight.
+- Vì 5-class chạm trần do bias (train≈test≈0.32), không tune thêm 5-class nữa; nếu vẫn
+  cần đầu ra nhiều mức, thử **ordinal model** (coi 1★<...<5★ có thứ tự) thay vì phân loại
+  rời rạc — khai thác cấu trúc thứ hạng mà F1-macro hiện bỏ qua.
+
+> Đã làm: chọn ngưỡng theo chi phí kinh doanh + SHAP diễn giải — xem mục "Cải thiện
+> Model A" ở dưới.
+
+**Model B — phân cụm khách hàng:**
+
+- Thử thuật toán khác (GMM, DBSCAN) cho cụm không hình cầu; so sánh độ ổn định cụm.
+
+> Đã làm: log-transform RFM + validate (silhouette/Davies-Bouldin) + gắn cluster với
+> hành động — xem mục "Cải thiện Model B" ở trên (`notebooks/08_clustering_improve.ipynb`).
+
+**Vận hành (chuẩn bị Phase 6):**
+
+- Thêm unit test cho `src/` (features/evaluate/diagnostics) để refactor an toàn.
+- Theo dõi **data drift** + lịch retrain định kỳ khi đưa model vào dashboard/production.
 
 ## Artifacts
 
 - `sql/08_model_features.sql` — view `Model_Features` (đã enrich); `sql/07_views/rfm_aggregation.sql` — RFM gốc cho Model B
-- `src/{extract,features,train,evaluate,predict,cluster}.py` — pipeline ML tách module (notebook gọi vào đây)
+- `src/{extract,features,train_model,evaluate,predict,segment,diagnostics,interpret}.py` — pipeline ML tách module (notebook gọi vào đây)
+- `src/clean.py` — chạy lớp làm sạch SQL (sql/01–06) bằng 1 lệnh; `serve/{api,streamlit_demo}.py` — FastAPI + demo predict
 - `notebooks/04_modeling_review_score.ipynb` — orchestrator Model A (2 biến thể)
 - `notebooks/05_clustering_kmeans.ipynb` — orchestrator Model B (KMeans + elbow + 3D scatter)
+- `notebooks/06_overfit_underfit_check.ipynb` — chẩn đoán overfit/underfit Model A (gap + learning curve)
+- `notebooks/07_model_a_interpretability.ipynb` — ngưỡng theo chi phí + SHAP (diễn giải Model A)
+- `notebooks/08_clustering_improve.ipynb` — cải thiện Model B (log-transform + validate + action)
 - `models/review_score_model.pkl` — RandomForest 5-class (không commit, xem `.gitignore`)
 - `models/dissatisfaction_model.pkl` — XGBoost nhị phân + threshold (không commit)
-- `models/kmeans_model.pkl` — KMeans K=4 (pipeline gồm scaler, không commit)
+- `models/kmeans_model.pkl` — KMeans K=4 raw (pipeline gồm scaler, không commit)
+- `models/kmeans_log_model.pkl` — KMeans K=4 bản cải thiện (log1p + scaler, không commit)

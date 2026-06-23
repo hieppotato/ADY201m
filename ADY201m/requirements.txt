@@ -1,14 +1,28 @@
-streamlit
+# --- Core data / DB ---
 pandas
+numpy
 sqlalchemy
 pyodbc
 python-dotenv
-plotly
-folium
-streamlit-folium
-requests
+
+# --- ML (Phase 5) ---
 scikit-learn
 xgboost
 optuna
 joblib
-numpy
+matplotlib
+
+# --- Dashboard EDA ---
+streamlit
+plotly
+folium
+streamlit-folium
+
+# --- MLOps: serving (FastAPI) + demo gọi API ---
+fastapi
+uvicorn
+requests
+
+# --- Notebook execution (dev) ---
+nbformat
+nbclient
