@@ -1,37 +1,37 @@
-# Phase 5 Model A (Review Score Prediction) Implementation Plan
+# Phase 5 Model A (Review Score Prediction) — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Cho agentic worker:** SUB-SKILL BẮT BUỘC: dùng superpowers:subagent-driven-development (khuyến nghị) hoặc superpowers:executing-plans để triển khai plan này theo từng task. Các bước dùng cú pháp checkbox (`- [ ]`) để theo dõi.
 
-**Goal:** Build a leakage-free, Optuna-tuned classifier that predicts `review_score` (1-5★) for a delivered Olist order, and ship it as a single reloadable artifact (`models/review_score_model.pkl`).
+**Goal (Mục tiêu):** Xây một classifier không leakage, tune bằng Optuna, dự đoán `review_score` (1-5★) cho một đơn Olist đã giao, và đóng gói thành một artifact reload được duy nhất (`models/review_score_model.pkl`).
 
-**Architecture:** A new SQL view (`Model_Features`) assembles one feature row per order from existing `Cleaned_*` views. A new Jupyter notebook (`notebooks/04_modeling_review_score.ipynb`) loads that view, engineers 2 derived features in pandas, splits 80/20 stratified, tunes 3 algorithms with Optuna (objective = CV F1-macro), picks the best, evaluates once on the held-out test set, and saves the winning `sklearn.Pipeline` (preprocessing + classifier bundled together) via `joblib`.
+**Architecture (Kiến trúc):** Một SQL view mới (`Model_Features`) ráp một dòng feature cho mỗi đơn từ các view `Cleaned_*` sẵn có. Một Jupyter notebook mới (`notebooks/04_modeling_review_score.ipynb`) load view đó, tạo thêm 2 derived feature bằng pandas, split 80/20 stratified, tune 3 algorithm bằng Optuna (objective = CV F1-macro), chọn cái tốt nhất, đánh giá một lần trên test set được giữ riêng, và lưu `sklearn.Pipeline` thắng cuộc (preprocessing + classifier đóng gói chung) bằng `joblib`.
 
-**Tech Stack:** SQL Server (existing), Python: `pandas`, `scikit-learn`, `xgboost`, `optuna`, `joblib`, `numpy` (new deps), `src.db` (existing shared connector).
+**Tech Stack:** SQL Server (sẵn có), Python: `pandas`, `scikit-learn`, `xgboost`, `optuna`, `joblib`, `numpy` (dependency mới), `src.db` (connector dùng chung sẵn có).
 
-**Spec:** `docs/superpowers/specs/2026-06-21-phase5-model-a-review-score-design.md` — read this first for the *why* behind every choice below (especially the data-leakage decision on review text).
+**Spec:** `docs/superpowers/specs/2026-06-21-phase5-model-a-review-score-design.md` — đọc cái này trước để hiểu *vì sao* của mọi lựa chọn bên dưới (đặc biệt là quyết định data-leakage với review text).
 
-## Global Constraints
+## Global Constraints (Ràng buộc chung)
 
-- No `review_comment_message`/`review_comment_title` as model input (data leakage — see spec).
-- 80/20 train/test split, `stratify=review_score`, `random_state=42` everywhere a random_state is settable.
-- `class_weight='balanced'` (RandomForest, LogisticRegression) / inverse-frequency `sample_weight` (XGBoost).
-- Optuna: `n_trials=30` per algorithm, objective = mean F1-macro over `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` on the train split only — test set must never enter tuning.
-- Every SQL/Python change in this plan must be verified by actually running it against the live SQL Server (`ADY201m_Project_AI2012`) via `src.db.get_engine()` — this project has no mock/test DB. Report real numbers, never placeholders.
-- Acceptance criterion (from `docs/olist_pipeline_report.md`): test-set F1-macro > 0.35. If not met, report it honestly in `reports/evaluation_report.md` — do not adjust until it passes.
+- Không dùng `review_comment_message`/`review_comment_title` làm input cho model (data leakage — xem spec).
+- Split train/test 80/20, `stratify=review_score`, `random_state=42` ở mọi nơi có thể đặt random_state.
+- `class_weight='balanced'` (RandomForest, LogisticRegression) / `sample_weight` nghịch đảo tần suất (XGBoost).
+- Optuna: `n_trials=30` mỗi algorithm, objective = F1-macro trung bình qua `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` chỉ trên phần train — test set không bao giờ được dính vào tuning.
+- Mọi thay đổi SQL/Python trong plan này phải được verify bằng cách chạy thật trên live SQL Server (`ADY201m_Project_AI2012`) qua `src.db.get_engine()` — dự án này không có mock/test DB. Báo cáo số thật, không bao giờ dùng placeholder.
+- Acceptance criterion (từ `docs/olist_pipeline_report.md`): F1-macro trên test set > 0.35. Nếu không đạt, báo cáo trung thực trong `reports/evaluation_report.md` — không chỉnh sửa cho tới khi nó "đạt".
 
 ---
 
-### Task 1: Add ML dependencies to requirements.txt
+### Task 1: Thêm ML dependencies vào requirements.txt
 
 **Files:**
-- Modify: `requirements.txt`
+- Sửa: `requirements.txt`
 
 **Interfaces:**
-- Produces: a Python environment where `import sklearn, xgboost, optuna, joblib, numpy` all succeed — every later task depends on this.
+- Tạo ra: một môi trường Python mà `import sklearn, xgboost, optuna, joblib, numpy` đều thành công — mọi task sau đều phụ thuộc vào cái này.
 
-- [ ] **Step 1: Add the new dependencies**
+- [ ] **Step 1: Thêm các dependency mới**
 
-Read the current file first, then add these 5 lines at the end (don't reorder/reformat the existing 9 lines):
+Đọc file hiện tại trước, rồi thêm 5 dòng này vào cuối (không sắp xếp lại/định dạng lại 9 dòng có sẵn):
 
 ```
 scikit-learn
@@ -41,18 +41,18 @@ joblib
 numpy
 ```
 
-- [ ] **Step 2: Install them**
+- [ ] **Step 2: Cài chúng**
 
-Run: `cd "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m" && pip install -r requirements.txt`
-Expected: all packages install with no errors (scikit-learn/xgboost/optuna/joblib/numpy show up in the output as "Successfully installed..." or "Requirement already satisfied").
+Chạy: `cd "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m" && pip install -r requirements.txt`
+Kỳ vọng: mọi package cài không lỗi (scikit-learn/xgboost/optuna/joblib/numpy hiện trong output là "Successfully installed..." hoặc "Requirement already satisfied").
 
 - [ ] **Step 3: Verify imports**
 
-Run:
+Chạy:
 ```
 python -c "import sklearn, xgboost, optuna, joblib, numpy; print(sklearn.__version__, xgboost.__version__, optuna.__version__)"
 ```
-Expected: prints 3 version strings, no `ModuleNotFoundError`.
+Kỳ vọng: in ra 3 chuỗi version, không có `ModuleNotFoundError`.
 
 - [ ] **Step 4: Commit**
 
@@ -63,18 +63,18 @@ git commit -m "Add scikit-learn, xgboost, optuna, joblib, numpy for Phase 5 mode
 
 ---
 
-### Task 2: Create the `Model_Features` SQL view
+### Task 2: Tạo SQL view `Model_Features`
 
 **Files:**
-- Create: `sql/08_model_features.sql`
+- Tạo: `sql/08_model_features.sql`
 
 **Interfaces:**
-- Produces: SQL Server view `Model_Features` with columns `order_id, delivery_days, delivery_delay_days, order_month, price, freight_value, item_count, seller_count, payment_type, payment_installments, customer_state, seller_state, product_category, review_score` — every later task in this plan reads from this view by exactly these column names.
-- Consumes: existing views `Cleaned_Orders`, `Cleaned_Customers`, `Cleaned_Orders_Items`, `Cleaned_Orders_Payments`, `Cleaned_Order_Reviews`, and raw tables `olist_sellers_dataset`, `olist_products_dataset`, `product_category_name_translation`.
+- Tạo ra: SQL Server view `Model_Features` với các cột `order_id, delivery_days, delivery_delay_days, order_month, price, freight_value, item_count, seller_count, payment_type, payment_installments, customer_state, seller_state, product_category, review_score` — mọi task sau trong plan này đọc từ view này bằng đúng các tên cột đó.
+- Tiêu thụ: các view sẵn có `Cleaned_Orders`, `Cleaned_Customers`, `Cleaned_Orders_Items`, `Cleaned_Orders_Payments`, `Cleaned_Order_Reviews`, và các raw table `olist_sellers_dataset`, `olist_products_dataset`, `product_category_name_translation`.
 
-- [ ] **Step 1: Write the view file**
+- [ ] **Step 1: Viết file view**
 
-Create `sql/08_model_features.sql` with this exact content:
+Tạo `sql/08_model_features.sql` với đúng nội dung này:
 
 ```sql
 -- Feature set cho Model A (review score prediction), 1 dòng/order.
@@ -130,9 +130,9 @@ JOIN FirstPayment fp ON o.order_id = fp.order_id
 JOIN Cleaned_Order_Reviews r ON o.order_id = r.order_id;
 ```
 
-- [ ] **Step 2: Create the view on the live DB**
+- [ ] **Step 2: Tạo view trên live DB**
 
-Run:
+Chạy:
 ```
 cd "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m"
 python -c "
@@ -145,11 +145,11 @@ with get_engine().connect() as conn:
 print('Model_Features created')
 "
 ```
-Expected output: `Model_Features created` with no traceback.
+Output kỳ vọng: `Model_Features created`, không có traceback.
 
-- [ ] **Step 3: Verify row count, no fan-out, no nulls**
+- [ ] **Step 3: Verify row count, không fan-out, không null**
 
-Run:
+Chạy:
 ```
 python -c "
 from src.db import load_view
@@ -159,11 +159,11 @@ print(df.isnull().sum().sum(), 'total nulls')
 print(df['review_score'].value_counts().sort_index())
 "
 ```
-Expected: `rows: 95746 | distinct order_id: 95746`, `0 total nulls`, and the review_score counts `1: 9341, 2: 2915, 3: 7907, 4: 18882, 5: 56701` (these exact numbers were validated live during design — if they differ, something changed upstream and must be investigated before continuing, not ignored).
+Kỳ vọng: `rows: 95746 | distinct order_id: 95746`, `0 total nulls`, và phân bố review_score `1: 9341, 2: 2915, 3: 7907, 4: 18882, 5: 56701` (đúng các con số này đã được validate trực tiếp lúc design — nếu khác đi nghĩa là có gì đó thay đổi ở thượng nguồn và phải điều tra trước khi tiếp tục, không bỏ qua).
 
-- [ ] **Step 4: Add view to src/db.py's docstring + load_all_tables**
+- [ ] **Step 4: Thêm view vào docstring của src/db.py + load_all_tables**
 
-Modify `src/db.py`: in `load_view()`'s docstring, add `Model_Features` to the Analysis Views list. In `load_all_tables()`'s `views` dict, add `"model_features": "Model_Features"`.
+Sửa `src/db.py`: trong docstring của `load_view()`, thêm `Model_Features` vào danh sách Analysis Views. Trong dict `views` của `load_all_tables()`, thêm `"model_features": "Model_Features"`.
 
 - [ ] **Step 5: Commit**
 
@@ -174,18 +174,18 @@ git commit -m "Add Model_Features view for Phase 5 review-score modeling"
 
 ---
 
-### Task 3: Notebook setup — load data, document the leakage decision
+### Task 3: Setup notebook — load data, ghi lại quyết định leakage
 
 **Files:**
-- Create: `notebooks/04_modeling_review_score.ipynb`
+- Tạo: `notebooks/04_modeling_review_score.ipynb`
 
 **Interfaces:**
-- Produces: a notebook with a markdown cell explaining the leakage decision, and a code cell that leaves a DataFrame named `df` in memory with the 14 columns from `Model_Features`. Task 4 consumes `df`.
-- Consumes: `src.db.get_engine` (same pattern as `01_EDA.ipynb`: `import sys; sys.path.append(".."); from src.db import get_engine`).
+- Tạo ra: một notebook với một markdown cell giải thích quyết định leakage, và một code cell để lại một DataFrame tên `df` trong bộ nhớ với 14 cột từ `Model_Features`. Task 4 tiêu thụ `df`.
+- Tiêu thụ: `src.db.get_engine` (cùng pattern với `01_EDA.ipynb`: `import sys; sys.path.append(".."); from src.db import get_engine`).
 
-- [ ] **Step 1: Verify the exact loading code standalone first**
+- [ ] **Step 1: Verify đoạn load code đứng độc lập trước**
 
-Before touching the notebook, run this as a throwaway script to confirm it works (this project has no notebook test runner — every cell's code must be proven against the live DB before it goes in the notebook, same pattern used for `01_EDA.ipynb` fixes earlier this project):
+Trước khi đụng vào notebook, chạy đoạn này như một script vứt đi để xác nhận nó chạy được (dự án này không có notebook test runner — code của mỗi cell phải được chứng minh chạy được trên live DB trước khi đưa vào notebook, cùng pattern đã dùng để fix `01_EDA.ipynb` đầu dự án này):
 
 ```
 cd "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m\notebooks"
@@ -200,11 +200,11 @@ print(df.shape)
 print(df.dtypes)
 "
 ```
-Expected: `(95746, 14)` and a dtype list matching Task 2 Step 3's columns.
+Kỳ vọng: `(95746, 14)` và một danh sách dtype khớp với các cột ở Task 2 Step 3.
 
-- [ ] **Step 2: Build the notebook file**
+- [ ] **Step 2: Dựng file notebook**
 
-Run this Python script (uses the same `nbformat`-free JSON construction technique already established in this project for building/editing notebooks):
+Chạy script Python này (dùng kỹ thuật dựng JSON không cần `nbformat` đã thiết lập sẵn trong dự án này để build/sửa notebook):
 
 ```python
 import json
@@ -264,7 +264,7 @@ print("notebook created with 2 cells")
 
 - [ ] **Step 3: Validate JSON + syntax**
 
-Run:
+Chạy:
 ```
 python -c "
 import json, ast
@@ -275,7 +275,7 @@ for c in nb['cells']:
 print('OK:', len(nb['cells']), 'cells valid')
 "
 ```
-Expected: `OK: 2 cells valid`
+Kỳ vọng: `OK: 2 cells valid`
 
 - [ ] **Step 4: Commit**
 
@@ -289,13 +289,13 @@ git commit -m "Start Model A notebook: load Model_Features, document leakage dec
 ### Task 4: Feature engineering + train/test split
 
 **Files:**
-- Modify: `notebooks/04_modeling_review_score.ipynb` (append cells)
+- Sửa: `notebooks/04_modeling_review_score.ipynb` (append cell)
 
 **Interfaces:**
-- Consumes: `df` (from Task 3, columns listed in Task 2).
-- Produces: `X_train, X_test, y_train, y_test` (pandas DataFrames/Series), plus module-level lists `NUMERIC_COLS` and `CATEGORICAL_COLS` — Task 5's `ColumnTransformer` consumes these two lists by exact name.
+- Tiêu thụ: `df` (từ Task 3, các cột liệt kê ở Task 2).
+- Tạo ra: `X_train, X_test, y_train, y_test` (pandas DataFrame/Series), cùng với các list cấp module `NUMERIC_COLS` và `CATEGORICAL_COLS` — `ColumnTransformer` của Task 5 tiêu thụ hai list này bằng đúng tên.
 
-- [ ] **Step 1: Verify the feature engineering + split code standalone**
+- [ ] **Step 1: Verify đoạn feature engineering + split độc lập**
 
 ```
 cd "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m\notebooks"
@@ -324,9 +324,9 @@ print(y_train.value_counts(normalize=True).sort_index().round(3))
 print(y_test.value_counts(normalize=True).sort_index().round(3))
 "
 ```
-Expected: `train: (76596, 14) | test: (19150, 14)` and the two normalized value_counts printouts should be near-identical to each other (confirms stratification worked — both splits have ~9.8% 1★, ~3.0% 2★, ~8.3% 3★, ~19.7% 4★, ~59.2% 5★).
+Kỳ vọng: `train: (76596, 14) | test: (19150, 14)` và hai bản in normalized value_counts phải gần như giống hệt nhau (xác nhận stratification chạy đúng — cả hai split đều có ~9.8% 1★, ~3.0% 2★, ~8.3% 3★, ~19.7% 4★, ~59.2% 5★).
 
-- [ ] **Step 2: Append the cell to the notebook**
+- [ ] **Step 2: Append cell vào notebook**
 
 ```python
 import json
@@ -371,9 +371,9 @@ with open(path, "w", encoding="utf-8") as f:
 print("cell appended, total cells:", len(nb["cells"]))
 ```
 
-- [ ] **Step 3: Validate JSON + syntax (same check as Task 3 Step 3)**
+- [ ] **Step 3: Validate JSON + syntax (cùng check như Task 3 Step 3)**
 
-Run the same `ast.parse` validation snippet from Task 3 Step 3. Expected: `OK: 3 cells valid`.
+Chạy lại snippet validate `ast.parse` từ Task 3 Step 3. Kỳ vọng: `OK: 3 cells valid`.
 
 - [ ] **Step 4: Commit**
 
@@ -384,16 +384,16 @@ git commit -m "Add feature engineering (freight_ratio, same_state) and stratifie
 
 ---
 
-### Task 5: Preprocessing pipeline + class weights helper
+### Task 5: Preprocessing pipeline + helper class weights
 
 **Files:**
-- Modify: `notebooks/04_modeling_review_score.ipynb` (append cells)
+- Sửa: `notebooks/04_modeling_review_score.ipynb` (append cell)
 
 **Interfaces:**
-- Consumes: `NUMERIC_COLS`, `CATEGORICAL_COLS`, `X_train`, `y_train` (Task 4).
-- Produces: a function `make_preprocessor()` returning an unfit `ColumnTransformer`, and a function `xgb_sample_weights(y)` returning a `numpy.ndarray` of per-row weights — Tasks 6, 7, 8 each call `make_preprocessor()` fresh (sklearn transformers are stateful once fit, never share one fitted instance across pipelines) and Task 7 calls `xgb_sample_weights`.
+- Tiêu thụ: `NUMERIC_COLS`, `CATEGORICAL_COLS`, `X_train`, `y_train` (Task 4).
+- Tạo ra: một hàm `make_preprocessor()` trả về một `ColumnTransformer` chưa fit, và một hàm `xgb_sample_weights(y)` trả về một `numpy.ndarray` weight cho từng dòng — Task 6, 7, 8 mỗi cái gọi `make_preprocessor()` mới (sklearn transformer là stateful một khi đã fit, không bao giờ share một instance đã fit qua nhiều pipeline) và Task 7 gọi `xgb_sample_weights`.
 
-- [ ] **Step 1: Verify standalone**
+- [ ] **Step 1: Verify độc lập**
 
 ```
 cd "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m\notebooks"
@@ -432,11 +432,11 @@ w = xgb_sample_weights(y_train)
 print('sample_weight shape:', w.shape, '| unique weights:', np.unique(w).round(3))
 "
 ```
-Expected: `transformed shape: (76596, N)` where N = 8 numeric + one-hot width (no fixed expected N — categorical cardinality determines it; just confirm no error and a 2D array). `sample_weight shape: (76596,)` and 5 unique weight values (one per class), smallest weight corresponding to the 5★ majority class and largest to the 2★ minority class.
+Kỳ vọng: `transformed shape: (76596, N)` với N = 8 numeric + độ rộng one-hot (không có N cố định kỳ vọng — cardinality của categorical quyết định nó; chỉ cần xác nhận không lỗi và là một mảng 2D). `sample_weight shape: (76596,)` và 5 giá trị weight distinct (một cho mỗi class), weight nhỏ nhất ứng với class đa số 5★ và lớn nhất ứng với class thiểu số 2★.
 
-- [ ] **Step 2: Append the cell**
+- [ ] **Step 2: Append cell**
 
-Use the same `cell()`-appending script pattern as Task 4 Step 2 (load `nb`, append, dump), with this source:
+Dùng cùng pattern append bằng hàm `cell()` như Task 4 Step 2 (load `nb`, append, dump), với source này:
 
 ```python
 "from sklearn.compose import ColumnTransformer\n"
@@ -460,7 +460,7 @@ Use the same `cell()`-appending script pattern as Task 4 Step 2 (load `nb`, appe
 "print('make_preprocessor() and xgb_sample_weights() ready')"
 ```
 
-- [ ] **Step 3: Validate (ast.parse check), expect 4 cells valid**
+- [ ] **Step 3: Validate (check ast.parse), kỳ vọng 4 cells valid**
 
 - [ ] **Step 4: Commit**
 
@@ -474,13 +474,13 @@ git commit -m "Add shared preprocessing pipeline and XGBoost sample-weight helpe
 ### Task 6: Optuna tuning — RandomForest
 
 **Files:**
-- Modify: `notebooks/04_modeling_review_score.ipynb` (append cells)
+- Sửa: `notebooks/04_modeling_review_score.ipynb` (append cell)
 
 **Interfaces:**
-- Consumes: `make_preprocessor()` (Task 5), `X_train`, `y_train` (Task 4).
-- Produces: variables `rf_study` (the `optuna.Study`), `rf_best_pipeline` (unfit `sklearn.Pipeline` with the winning hyperparameters plugged in) — Task 9 consumes `rf_study.best_value` and `rf_best_pipeline` by these exact names.
+- Tiêu thụ: `make_preprocessor()` (Task 5), `X_train`, `y_train` (Task 4).
+- Tạo ra: biến `rf_study` (`optuna.Study`), `rf_best_pipeline` (`sklearn.Pipeline` chưa fit với hyperparameter thắng cuộc đã gắn vào) — Task 9 tiêu thụ `rf_study.best_value` và `rf_best_pipeline` bằng đúng các tên này.
 
-- [ ] **Step 1: Verify standalone (expect a few minutes runtime — 30 trials × 5-fold CV on ~76K rows)**
+- [ ] **Step 1: Verify độc lập (kỳ vọng chạy mất vài phút — 30 trials × 5-fold CV trên ~76K dòng)**
 
 ```
 cd "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m\notebooks"
@@ -524,9 +524,9 @@ print('RF best F1-macro (CV):', round(rf_study.best_value, 4))
 print('RF best params:', rf_study.best_params)
 "
 ```
-Expected: prints a best CV F1-macro (a float, likely in the 0.3-0.5 range given the class imbalance — report whatever the real run produces) and a dict of 3 best hyperparameters. No exceptions.
+Kỳ vọng: in ra một best CV F1-macro (một float, có thể trong khoảng 0.3-0.5 do class imbalance — báo cáo đúng cái lần chạy thực tế cho ra) và một dict gồm 3 best hyperparameter. Không exception.
 
-- [ ] **Step 2: Append the cell** (same `cell()`-appending pattern). Cell source is the `rf_objective`/`rf_study` code above, minus the re-derivation of `df`/`X_train`/etc. (those already exist earlier in the notebook), plus building `rf_best_pipeline` from the winning params:
+- [ ] **Step 2: Append cell** (cùng pattern append bằng `cell()`). Source của cell là đoạn `rf_objective`/`rf_study` ở trên, bỏ phần re-derive `df`/`X_train`/v.v. (chúng đã tồn tại ở cell trước trong notebook), cộng thêm phần build `rf_best_pipeline` từ params thắng cuộc:
 
 ```python
 "def rf_objective(trial):\n"
@@ -551,9 +551,9 @@ Expected: prints a best CV F1-macro (a float, likely in the 0.3-0.5 range given 
 "print('Best params:', rf_study.best_params)"
 ```
 
-Also add an import cell BEFORE this one (or extend Task 5's import cell) for: `import optuna`, `from sklearn.pipeline import Pipeline`, `from sklearn.ensemble import RandomForestClassifier`, `from sklearn.model_selection import StratifiedKFold, cross_val_score`, and right after the imports: `optuna.logging.set_verbosity(optuna.logging.WARNING)`.
+Đồng thời thêm một import cell TRƯỚC cell này (hoặc mở rộng import cell của Task 5) cho: `import optuna`, `from sklearn.pipeline import Pipeline`, `from sklearn.ensemble import RandomForestClassifier`, `from sklearn.model_selection import StratifiedKFold, cross_val_score`, và ngay sau imports: `optuna.logging.set_verbosity(optuna.logging.WARNING)`.
 
-- [ ] **Step 3: Validate (ast.parse), expect 6 cells valid**
+- [ ] **Step 3: Validate (ast.parse), kỳ vọng 6 cells valid**
 
 - [ ] **Step 4: Commit**
 
@@ -567,15 +567,15 @@ git commit -m "Tune RandomForest with Optuna (30 trials, 5-fold CV F1-macro)"
 ### Task 7: Optuna tuning — XGBoost
 
 **Files:**
-- Modify: `notebooks/04_modeling_review_score.ipynb` (append cells)
+- Sửa: `notebooks/04_modeling_review_score.ipynb` (append cell)
 
 **Interfaces:**
-- Consumes: `make_preprocessor()`, `xgb_sample_weights()` (Task 5), `X_train`, `y_train` (Task 4).
-- Produces: `xgb_study`, `xgb_best_pipeline` — same shape as Task 6's outputs, consumed by Task 9.
+- Tiêu thụ: `make_preprocessor()`, `xgb_sample_weights()` (Task 5), `X_train`, `y_train` (Task 4).
+- Tạo ra: `xgb_study`, `xgb_best_pipeline` — cùng hình dạng với output của Task 6, được Task 9 tiêu thụ.
 
-- [ ] **Step 1: Verify standalone**
+- [ ] **Step 1: Verify độc lập**
 
-Same harness as Task 6 Step 1, but objective becomes:
+Cùng harness như Task 6 Step 1, nhưng objective trở thành:
 
 ```python
 from xgboost import XGBClassifier
@@ -610,9 +610,9 @@ print('XGB best F1-macro (CV):', round(xgb_study.best_value, 4))
 print('XGB best params:', xgb_study.best_params)
 ```
 
-**Why XGBoost can't reuse `cross_val_score` directly like Task 6:** `XGBClassifier.fit()` needs the `sample_weight=` argument passed explicitly per fold (there's no `class_weight=` constructor param), and XGBoost requires labels to be `0..n_classes-1`, but `review_score` is `1..5` — both of these need manual per-fold handling, which `cross_val_score` doesn't expose. Run this verification step and confirm it completes with no exception before writing the notebook cell — expect a few minutes runtime, similar to Task 6.
+**Vì sao XGBoost không thể tái dùng `cross_val_score` trực tiếp như Task 6:** `XGBClassifier.fit()` cần truyền argument `sample_weight=` rõ ràng theo từng fold (không có param `class_weight=` ở constructor), và XGBoost yêu cầu label phải là `0..n_classes-1`, nhưng `review_score` là `1..5` — cả hai điều này cần xử lý thủ công theo từng fold, mà `cross_val_score` không expose ra. Chạy bước verify này và xác nhận nó hoàn tất không exception trước khi viết cell vào notebook — kỳ vọng chạy vài phút, tương tự Task 6.
 
-- [ ] **Step 2: Append the cell.** Source = the `xgb_objective`/`xgb_study` code above plus building `xgb_best_pipeline`:
+- [ ] **Step 2: Append cell.** Source = đoạn `xgb_objective`/`xgb_study` ở trên cộng phần build `xgb_best_pipeline`:
 
 ```python
 "def xgb_objective(trial):\n"
@@ -647,11 +647,11 @@ print('XGB best params:', xgb_study.best_params)
 "print('Best params:', xgb_study.best_params)"
 ```
 
-Add `from xgboost import XGBClassifier` and `from sklearn.metrics import f1_score` to the shared imports cell.
+Thêm `from xgboost import XGBClassifier` và `from sklearn.metrics import f1_score` vào cell imports dùng chung.
 
-**Important — XGBoost label offset:** `xgb_best_pipeline` as constructed above will predict labels `0..4`, not `1..5`. Task 9 must add 1 back when computing XGBoost's test-set predictions. Document this with a code comment in the Task 9 cell — do not let it become an implicit, undocumented assumption.
+**Quan trọng — XGBoost label offset:** `xgb_best_pipeline` dựng như trên sẽ dự đoán label `0..4`, không phải `1..5`. Task 9 phải cộng 1 lại khi tính dự đoán test-set của XGBoost. Ghi lại điều này bằng một code comment trong cell của Task 9 — đừng để nó thành một giả định ngầm, không được ghi lại.
 
-- [ ] **Step 3: Validate (ast.parse), expect 8 cells valid**
+- [ ] **Step 3: Validate (ast.parse), kỳ vọng 8 cells valid**
 
 - [ ] **Step 4: Commit**
 
@@ -665,15 +665,15 @@ git commit -m "Tune XGBoost with Optuna (30 trials, manual 5-fold CV with sample
 ### Task 8: Optuna tuning — Logistic Regression
 
 **Files:**
-- Modify: `notebooks/04_modeling_review_score.ipynb` (append cells)
+- Sửa: `notebooks/04_modeling_review_score.ipynb` (append cell)
 
 **Interfaces:**
-- Consumes: `make_preprocessor()` (Task 5), `X_train`, `y_train` (Task 4).
-- Produces: `logreg_study`, `logreg_best_pipeline` — same shape as Tasks 6/7, consumed by Task 9.
+- Tiêu thụ: `make_preprocessor()` (Task 5), `X_train`, `y_train` (Task 4).
+- Tạo ra: `logreg_study`, `logreg_best_pipeline` — cùng hình dạng với Task 6/7, được Task 9 tiêu thụ.
 
-- [ ] **Step 1: Verify standalone**
+- [ ] **Step 1: Verify độc lập**
 
-Same harness pattern as Task 6, objective:
+Cùng pattern harness như Task 6, objective:
 
 ```python
 from sklearn.linear_model import LogisticRegression
@@ -696,9 +696,9 @@ print('LogReg best F1-macro (CV):', round(logreg_study.best_value, 4))
 print('LogReg best params:', logreg_study.best_params)
 ```
 
-Expected runtime: faster than Task 6/7 (LogisticRegression is cheap), but `solver='saga'` can be slow to converge on one-hot-encoded sparse data with `max_iter=2000` — if any trial throws a `ConvergenceWarning`, that's fine (not an error), but if a trial takes more than ~30s, note it; don't silently let it hang past a few minutes total.
+Runtime kỳ vọng: nhanh hơn Task 6/7 (LogisticRegression rẻ), nhưng `solver='saga'` có thể chậm hội tụ trên dữ liệu one-hot-encoded sparse với `max_iter=2000` — nếu một trial nào đó ném `ConvergenceWarning`, điều đó ổn (không phải lỗi), nhưng nếu một trial mất hơn ~30s, hãy ghi chú lại; đừng để nó âm thầm treo quá vài phút tổng cộng.
 
-- [ ] **Step 2: Append the cell.** Source = the code above plus `logreg_best_pipeline`:
+- [ ] **Step 2: Append cell.** Source = đoạn code ở trên cộng `logreg_best_pipeline`:
 
 ```python
 "def logreg_objective(trial):\n"
@@ -723,9 +723,9 @@ Expected runtime: faster than Task 6/7 (LogisticRegression is cheap), but `solve
 "print('Best params:', logreg_study.best_params)"
 ```
 
-Add `from sklearn.linear_model import LogisticRegression` to the shared imports cell.
+Thêm `from sklearn.linear_model import LogisticRegression` vào cell imports dùng chung.
 
-- [ ] **Step 3: Validate (ast.parse), expect 10 cells valid**
+- [ ] **Step 3: Validate (ast.parse), kỳ vọng 10 cells valid**
 
 - [ ] **Step 4: Commit**
 
@@ -736,18 +736,18 @@ git commit -m "Tune LogisticRegression with Optuna (30 trials, 5-fold CV)"
 
 ---
 
-### Task 9: Model selection, final fit, held-out test evaluation
+### Task 9: Chọn model, fit cuối cùng, đánh giá trên held-out test
 
 **Files:**
-- Modify: `notebooks/04_modeling_review_score.ipynb` (append cells)
+- Sửa: `notebooks/04_modeling_review_score.ipynb` (append cell)
 
 **Interfaces:**
-- Consumes: `rf_study`/`rf_best_pipeline` (Task 6), `xgb_study`/`xgb_best_pipeline` (Task 7), `logreg_study`/`logreg_best_pipeline` (Task 8), `X_train`/`X_test`/`y_train`/`y_test` (Task 4).
-- Produces: `best_model_name` (str), `best_pipeline` (fitted `Pipeline`), `test_metrics` (dict with keys `accuracy`, `f1_macro`, `auc_ovr`, `per_class_f1` — a dict of `{class_label: f1}`) — Task 10 saves `best_pipeline`, Task 11 reads `test_metrics` and `best_model_name` to write the evaluation report.
+- Tiêu thụ: `rf_study`/`rf_best_pipeline` (Task 6), `xgb_study`/`xgb_best_pipeline` (Task 7), `logreg_study`/`logreg_best_pipeline` (Task 8), `X_train`/`X_test`/`y_train`/`y_test` (Task 4).
+- Tạo ra: `best_model_name` (str), `best_pipeline` (`Pipeline` đã fit), `test_metrics` (dict với key `accuracy`, `f1_macro`, `auc_ovr`, `per_class_f1` — một dict `{class_label: f1}`) — Task 10 lưu `best_pipeline`, Task 11 đọc `test_metrics` và `best_model_name` để viết evaluation report.
 
-- [ ] **Step 1: Verify standalone**
+- [ ] **Step 1: Verify độc lập**
 
-Run the full pipeline-comparison-and-evaluation logic end to end (this re-derives `rf_study`/`xgb_study`/`logreg_study` from scratch by literally running Tasks 6-8's verification code first, then the selection/eval code below — yes this re-runs ~10-20 min of tuning; that's expected, this is the full pipeline smoke test before committing the notebook version):
+Chạy toàn bộ logic so-sánh-pipeline-và-đánh-giá từ đầu tới cuối (đoạn này re-derive `rf_study`/`xgb_study`/`logreg_study` từ đầu bằng cách chạy đúng đoạn verify của Task 6-8 trước, rồi mới tới đoạn selection/eval bên dưới — đúng, cái này chạy lại ~10-20 phút tuning; đó là điều dự kiến, đây là smoke test toàn pipeline trước khi commit phiên bản notebook):
 
 ```python
 candidates = {
@@ -780,13 +780,13 @@ print(test_metrics)
 print(classification_report(y_test, y_pred))
 ```
 
-Run it (via the same `python -c` standalone-script pattern as prior tasks, with all the Task 4-8 code prepended — this is the one task where the standalone verification script is long; that's fine, paste it all into one `.py` file via the Write tool, run with `python that_file.py`, then delete the throwaway file).
+Chạy nó (qua cùng pattern script độc lập `python -c` như các task trước, với toàn bộ code của Task 4-8 prepend phía trước — đây là task duy nhất mà script verify độc lập dài; điều đó ổn, dán hết vào một file `.py` bằng tool Write, chạy bằng `python that_file.py`, rồi xóa file vứt đi).
 
-Expected: `test_metrics['f1_macro']` is a real float. **Check it against the acceptance criterion (> 0.35) right here** — if it fails, do not proceed to Task 10/11 with a passing claim; instead add a markdown cell in the notebook stating the actual number and that the criterion was not met, and flag this to the user before continuing.
+Kỳ vọng: `test_metrics['f1_macro']` là một float thật. **Kiểm tra nó với acceptance criterion (> 0.35) ngay tại đây** — nếu không đạt, không được tiếp tục sang Task 10/11 với tuyên bố "đạt"; thay vào đó thêm một markdown cell trong notebook ghi rõ con số thực tế và rằng criterion không đạt, và báo cho user trước khi tiếp tục.
 
-- [ ] **Step 2: Append the cell** with the same source as Step 1's selection/eval code (adjust only the `is_xgb` ternaries to match — keep them, they're correct and necessary, not optional sugar).
+- [ ] **Step 2: Append cell** với cùng source như đoạn selection/eval ở Step 1 (chỉ chỉnh các ternary `is_xgb` cho khớp — giữ chúng lại, chúng đúng và cần thiết, không phải đường cú pháp tùy chọn).
 
-- [ ] **Step 3: Validate (ast.parse), expect 11 cells valid**
+- [ ] **Step 3: Validate (ast.parse), kỳ vọng 11 cells valid**
 
 - [ ] **Step 4: Commit**
 
@@ -797,22 +797,22 @@ git commit -m "Select best-tuned model, evaluate on held-out test set"
 
 ---
 
-### Task 10: Save the model artifact and verify round-trip
+### Task 10: Lưu model artifact và verify round-trip
 
 **Files:**
-- Create: `models/review_score_model.pkl`
-- Modify: `notebooks/04_modeling_review_score.ipynb` (append final cell)
+- Tạo: `models/review_score_model.pkl`
+- Sửa: `notebooks/04_modeling_review_score.ipynb` (append cell cuối)
 
 **Interfaces:**
-- Consumes: `best_pipeline`, `best_model_name`, `is_xgb` (Task 9).
+- Tiêu thụ: `best_pipeline`, `best_model_name`, `is_xgb` (Task 9).
 
-- [ ] **Step 1: Create the models/ directory**
+- [ ] **Step 1: Tạo thư mục models/**
 
-Run: `mkdir -p "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m\models"` (Bash) or equivalent — confirm with `ls models/` that it exists and is empty before Step 2.
+Chạy: `mkdir -p "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m\models"` (Bash) hoặc tương đương — xác nhận bằng `ls models/` rằng nó tồn tại và rỗng trước Step 2.
 
-- [ ] **Step 2: Verify save/load round-trip standalone**
+- [ ] **Step 2: Verify round-trip save/load độc lập**
 
-After Task 9's verification script has `best_pipeline` fitted in memory, append and run:
+Sau khi script verify của Task 9 đã có `best_pipeline` fit trong bộ nhớ, append và chạy:
 
 ```python
 import joblib
@@ -827,13 +827,13 @@ assert (pred_original == pred_reloaded).all(), "Round-trip mismatch!"
 print("Round-trip OK:", pred_reloaded)
 ```
 
-**Why the artifact is a dict, not a bare pipeline:** the acceptance criterion says "load được bằng `joblib.load()` không lỗi" — a bare `Pipeline` satisfies that too, but a future consumer (Phase 6's predict page) needs to know whether to add 1 to predictions (XGBoost) or not (RF/LogReg). Storing `is_xgb` and `model_name` alongside the pipeline avoids that becoming tribal knowledge.
+**Vì sao artifact là một dict, không phải một pipeline trần:** acceptance criterion nói "load được bằng `joblib.load()` không lỗi" — một `Pipeline` trần cũng thỏa điều đó, nhưng một consumer tương lai (trang predict của Phase 6) cần biết có phải cộng 1 vào dự đoán hay không (XGBoost) hay không (RF/LogReg). Lưu `is_xgb` và `model_name` cùng với pipeline để tránh điều đó trở thành tri thức truyền miệng.
 
-Expected: `Round-trip OK: [...]` with no `AssertionError`.
+Kỳ vọng: `Round-trip OK: [...]` không có `AssertionError`.
 
-- [ ] **Step 3: Append the cell to the notebook** (same source as Step 2, with the `../models/` path — the notebook itself runs from `notebooks/`, same convention as `Import_Dataset.ipynb`'s `../data/` paths).
+- [ ] **Step 3: Append cell vào notebook** (cùng source như Step 2, với path `../models/` — bản thân notebook chạy từ `notebooks/`, cùng convention như các path `../data/` của `Import_Dataset.ipynb`).
 
-- [ ] **Step 4: Validate (ast.parse), expect 12 cells valid**
+- [ ] **Step 4: Validate (ast.parse), kỳ vọng 12 cells valid**
 
 - [ ] **Step 5: Commit**
 
@@ -842,21 +842,21 @@ git add notebooks/04_modeling_review_score.ipynb
 git commit -m "Save review_score_model.pkl, verify joblib round-trip"
 ```
 
-(Do not commit `models/review_score_model.pkl` itself unless `.gitignore` already excludes `models/` — check `.gitignore` first; per the spec, this file is a build artifact like `data/`, likely meant to stay untracked. If `.gitignore` has no `models/` rule yet, add one before committing anything in Task 12, and ask the user to confirm rather than assuming.)
+(Không commit bản thân `models/review_score_model.pkl` trừ khi `.gitignore` đã loại `models/` — kiểm tra `.gitignore` trước; theo spec, file này là build artifact giống `data/`, nhiều khả năng nên để untracked. Nếu `.gitignore` chưa có rule `models/`, thêm một cái trước khi commit bất cứ gì ở Task 12, và hỏi user xác nhận chứ đừng tự giả định.)
 
 ---
 
-### Task 11: Write reports/evaluation_report.md with real numbers
+### Task 11: Viết reports/evaluation_report.md với số thật
 
 **Files:**
-- Create: `reports/evaluation_report.md`
+- Tạo: `reports/evaluation_report.md`
 
 **Interfaces:**
-- Consumes: `test_metrics`, `best_model_name`, `rf_study.best_params`/`xgb_study.best_params`/`logreg_study.best_params` (Tasks 7-9) — all real values from the actual run, not placeholders.
+- Tiêu thụ: `test_metrics`, `best_model_name`, `rf_study.best_params`/`xgb_study.best_params`/`logreg_study.best_params` (Task 7-9) — tất cả là giá trị thật từ lần chạy thực tế, không phải placeholder.
 
-- [ ] **Step 1: Write the file**
+- [ ] **Step 1: Viết file**
 
-Use the **real** numbers produced in Task 9's verification run (substitute them in — do not invent numbers). Structure:
+Dùng các con số **thật** sinh ra ở lần chạy verify của Task 9 (thay vào — đừng bịa số). Cấu trúc:
 
 ```markdown
 # Evaluation Report — Model A: Review Score Prediction
@@ -898,11 +898,11 @@ If per-class F1 for 1★/2★ is much lower than for 5★, say so explicitly —
 that is the realistic, honest finding, not a flaw to hide.>
 ```
 
-Replace every `<...>` with the actual values printed during Task 9's verification run.
+Thay mọi `<...>` bằng giá trị thực tế in ra trong lần chạy verify của Task 9.
 
-- [ ] **Step 2: Sanity-check the report against the notebook's actual printed output**
+- [ ] **Step 2: Sanity-check report so với output thực tế của notebook**
 
-Re-open the Task 9 verification run's terminal output (or re-run it) and diff every number in the report against it by eye. There must be zero numbers in this file that don't trace back to an actual printed value.
+Mở lại output terminal của lần chạy verify Task 9 (hoặc chạy lại) và đối chiếu bằng mắt từng con số trong report với nó. Phải có ZERO con số trong file này mà không truy ngược về được một giá trị đã in ra thực tế.
 
 - [ ] **Step 3: Commit**
 
@@ -913,35 +913,35 @@ git commit -m "Write Model A evaluation report with real Optuna/test-set results
 
 ---
 
-### Task 12: Update README, `.gitignore`, full notebook re-run, final report to user
+### Task 12: Cập nhật README, `.gitignore`, chạy lại toàn notebook, báo cáo cuối cho user
 
 **Files:**
-- Modify: `README.md`
-- Modify: `.gitignore` (only if `models/` isn't already excluded — check first)
-- Modify: `notebooks/04_modeling_review_score.ipynb` (no content change — full re-execution check only)
+- Sửa: `README.md`
+- Sửa: `.gitignore` (chỉ khi `models/` chưa được loại — kiểm tra trước)
+- Sửa: `notebooks/04_modeling_review_score.ipynb` (không đổi nội dung — chỉ check chạy lại toàn bộ)
 
-**Interfaces:** none (terminal task — wires the new artifacts into project-level docs and proves the whole notebook runs clean top-to-bottom in one shot, not just cell-by-cell in isolation).
+**Interfaces:** không có (task kết thúc — đấu nối các artifact mới vào tài liệu cấp dự án và chứng minh toàn bộ notebook chạy sạch từ trên xuống dưới trong một lần, không chỉ từng cell riêng lẻ).
 
-- [ ] **Step 1: Check and update .gitignore**
+- [ ] **Step 1: Kiểm tra và cập nhật .gitignore**
 
-Run: `grep -n "models" "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m\.gitignore"`. If no match, add a `models/` line (mirroring the existing `**/data/` pattern) — ask the user to confirm before committing this specific change, since it affects what the grader can see in the repo (a `.pkl` artifact missing from git might be expected — confirm, don't assume).
+Chạy: `grep -n "models" "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m\.gitignore"`. Nếu không khớp, thêm một dòng `models/` (theo mẫu pattern `**/data/` sẵn có) — hỏi user xác nhận trước khi commit thay đổi cụ thể này, vì nó ảnh hưởng tới cái mà người chấm thấy được trong repo (một artifact `.pkl` thiếu khỏi git có thể là điều dự kiến — xác nhận, đừng giả định).
 
-- [ ] **Step 2: Update README's Cấu trúc and Setup sections**
+- [ ] **Step 2: Cập nhật mục Cấu trúc và Setup của README**
 
-Add to the `## Cấu trúc` bullet list: `` `models/` — model artifact đã train (review_score_model.pkl), không commit (build artifact). `` Add a new Setup step after the existing dashboard step: `7. Chạy notebooks/04_modeling_review_score.ipynb để train + lưu models/review_score_model.pkl (cần sql/08_model_features.sql đã chạy ở bước 4).`
+Thêm vào danh sách bullet `## Cấu trúc`: `` `models/` — model artifact đã train (review_score_model.pkl), không commit (build artifact). `` Thêm một Setup step mới sau step dashboard sẵn có: `7. Chạy notebooks/04_modeling_review_score.ipynb để train + lưu models/review_score_model.pkl (cần sql/08_model_features.sql đã chạy ở bước 4).`
 
-- [ ] **Step 3: Full top-to-bottom re-execution**
+- [ ] **Step 3: Chạy lại toàn bộ từ trên xuống dưới**
 
-Run:
+Chạy:
 ```
 cd "c:\Users\MYPC\OneDrive\Desktop\ADY201m_Project\ADY201m"
 jupyter nbconvert --to notebook --execute --inplace notebooks/04_modeling_review_score.ipynb
 ```
-Expected: completes with no `CellExecutionError`. This is the real end-to-end proof — every prior task's "verify standalone" step only proved the code in isolation; this proves the assembled notebook, in order, with no leftover variables from a different run, actually works. Expect ~15-25 minutes total runtime (3× Optuna studies dominate).
+Kỳ vọng: hoàn tất không có `CellExecutionError`. Đây là bằng chứng end-to-end thật — mỗi bước "verify standalone" của các task trước chỉ chứng minh code chạy được riêng lẻ; cái này chứng minh notebook đã ráp lại, theo thứ tự, không còn biến sót lại từ một lần chạy khác, thực sự chạy được. Kỳ vọng ~15-25 phút tổng runtime (3× Optuna study chiếm phần lớn).
 
-If this fails with a `NameError` for a variable defined in an earlier task's cell, that means a cell got appended in the wrong order or with a wrong variable name somewhere in Tasks 3-10 — go back and fix the specific cell via the same JSON-editing technique, re-run Step 3, do not patch around it by redefining the variable in a later cell.
+Nếu nó fail với `NameError` cho một biến được định nghĩa ở cell của task trước, nghĩa là một cell bị append sai thứ tự hoặc sai tên biến ở đâu đó trong Task 3-10 — quay lại fix đúng cell đó bằng cùng kỹ thuật sửa JSON, chạy lại Step 3, đừng vá quanh bằng cách định nghĩa lại biến ở một cell sau.
 
-- [ ] **Step 4: Confirm the saved artifact matches the final run**
+- [ ] **Step 4: Xác nhận artifact đã lưu khớp với lần chạy cuối**
 
 ```
 python -c "
@@ -950,7 +950,7 @@ m = joblib.load('models/review_score_model.pkl')
 print(m['model_name'], type(m['pipeline']).named_steps if hasattr(m['pipeline'], 'named_steps') else m['pipeline'])
 "
 ```
-Expected: prints the selected model name and the pipeline's step names (`pre`, `clf`), no error.
+Kỳ vọng: in ra tên model được chọn và tên các step của pipeline (`pre`, `clf`), không lỗi.
 
 - [ ] **Step 5: Commit**
 
@@ -959,15 +959,15 @@ git add README.md .gitignore notebooks/04_modeling_review_score.ipynb
 git commit -m "Phase 5 Model A complete: update README, full notebook re-execution verified"
 ```
 
-- [ ] **Step 6: Report to user**
+- [ ] **Step 6: Báo cáo cho user**
 
-Summarize: final selected model + its real test F1-macro/Accuracy/AUC, whether the acceptance criterion passed, the per-class F1 breakdown (call out which class is weakest), and the file list (`sql/08_model_features.sql`, `notebooks/04_modeling_review_score.ipynb`, `models/review_score_model.pkl`, `reports/evaluation_report.md`).
+Tóm tắt: model cuối cùng được chọn + F1-macro/Accuracy/AUC thật trên test của nó, có đạt acceptance criterion không, breakdown F1 theo từng class (chỉ rõ class nào yếu nhất), và danh sách file (`sql/08_model_features.sql`, `notebooks/04_modeling_review_score.ipynb`, `models/review_score_model.pkl`, `reports/evaluation_report.md`).
 
 ---
 
-## Self-Review Notes
+## Self-Review Notes (Ghi chú tự rà soát)
 
-- **Spec coverage:** every section of the design spec (leakage decision, feature table, split, preprocessing, 3 algorithms, Optuna search spaces, selection rule, acceptance criterion, all 4 artifacts) maps to a task above. The spec's "Open risk" (minority-class F1) is explicitly carried into Task 9's per-class F1 and Task 11's interpretation section — not dropped.
-- **Type/name consistency checked:** `NUMERIC_COLS`/`CATEGORICAL_COLS` (Task 4) → consumed identically in `make_preprocessor()` (Task 5) → consumed identically in Tasks 6-8's objectives. `rf_study`/`rf_best_pipeline`, `xgb_study`/`xgb_best_pipeline`, `logreg_study`/`logreg_best_pipeline` (Tasks 6-8) → consumed by exact name in Task 9's `candidates` dict. `best_pipeline`/`best_model_name`/`is_xgb`/`test_metrics` (Task 9) → consumed by Tasks 10-11.
-- **XGBoost 0-index offset** is called out explicitly in Tasks 7, 9, and 10 (three separate places it could silently break) rather than assumed once and forgotten.
-- **No placeholders:** every code block is complete and runnable as shown; Task 11 is the one place with `<...>` template slots, and Step 1/Step 2 of that task explicitly require substituting real, verified numbers before committing — this is documented as a required substitution, not left as an unresolved TODO.
+- **Spec coverage:** mọi mục của design spec (quyết định leakage, feature table, split, preprocessing, 3 algorithm, Optuna search space, quy tắc selection, acceptance criterion, cả 4 artifact) đều map tới một task ở trên. "Open risk" của spec (F1 của class thiểu số) được mang rõ ràng vào per-class F1 của Task 9 và mục interpretation của Task 11 — không bị bỏ rơi.
+- **Đã check nhất quán type/tên:** `NUMERIC_COLS`/`CATEGORICAL_COLS` (Task 4) → được tiêu thụ y hệt trong `make_preprocessor()` (Task 5) → được tiêu thụ y hệt trong các objective của Task 6-8. `rf_study`/`rf_best_pipeline`, `xgb_study`/`xgb_best_pipeline`, `logreg_study`/`logreg_best_pipeline` (Task 6-8) → được tiêu thụ bằng đúng tên trong dict `candidates` của Task 9. `best_pipeline`/`best_model_name`/`is_xgb`/`test_metrics` (Task 9) → được tiêu thụ bởi Task 10-11.
+- **XGBoost 0-index offset** được gọi tên rõ ràng ở Task 7, 9, và 10 (ba chỗ riêng biệt nó có thể âm thầm hỏng) thay vì giả định một lần rồi quên.
+- **Không placeholder:** mọi code block đều đầy đủ và chạy được như đã trình bày; Task 11 là chỗ duy nhất có các slot template `<...>`, và Step 1/Step 2 của task đó yêu cầu rõ ràng phải thay bằng số thật, đã verify, trước khi commit — điều này được ghi là một thao tác thay-thế bắt buộc, không để lại như một TODO chưa giải quyết.
