@@ -1,472 +1,293 @@
-# Báo Cáo Thiết Kế Pipeline Data Science
-## Dự Án: Brazilian E-Commerce (Olist) — End-to-End Pipeline
+# Tài Liệu Kiến Trúc Pipeline — Olist E-Commerce (As-Built)
 
-> **Mục tiêu tổng quan:** Xây dựng pipeline Data Science hoàn chỉnh từ dữ liệu thô (9 bảng CSV từ Kaggle) đến sản phẩm triển khai thực tế (Streamlit Dashboard + ML Model), sử dụng SQL Server làm tầng xử lý dữ liệu và Python làm tầng Machine Learning.
-
----
-
-## Mục Lục
-
-1. [Tổng Quan Kiến Trúc](#1-tổng-quan-kiến-trúc)
-2. [Cây Thư Mục Dự Án](#2-cây-thư-mục-dự-án)
-3. [Phase 1 — Schema Design & Ingestion](#phase-1--schema-design--ingestion)
-4. [Phase 2 — Làm Sạch Dữ Liệu bằng SQL](#phase-2--làm-sạch-dữ-liệu-bằng-sql)
-5. [Phase 3 — SQL VIEWs (Tầng Transformation)](#phase-3--sql-views-tầng-transformation)
-6. [Phase 4 — EDA & Trực Quan Hóa](#phase-4--eda--trực-quan-hóa)
-7. [Phase 5 — Machine Learning](#phase-5--machine-learning)
-8. [Phase 6 — Streamlit Dashboard](#phase-6--streamlit-dashboard)
-9. [Phân Chia Trách Nhiệm SQL vs Python](#9-phân-chia-trách-nhiệm-sql-vs-python)
-10. [Checklist Hoàn Thành](#10-checklist-hoàn-thành)
+> **Dự án:** Brazilian E-Commerce (Olist) — pipeline Data Science end-to-end.
+> **Tài liệu này mô tả:** kiến trúc và cấu trúc thư mục **thực tế** của dự án sau khi
+> hoàn thiện — vai trò từng tầng, từng folder, từng file, và ranh giới trách nhiệm
+> giữa SQL Server và Python.
+>
+> Đối tượng đọc: người review code / kỹ thuật. Cần giải thích bình dân xem
+> [`GIAI_THICH_DU_AN.md`](../GIAI_THICH_DU_AN.md); cần số liệu model xem
+> [`reports/evaluation_report.md`](../reports/evaluation_report.md).
 
 ---
 
-## 1. Tổng Quan Kiến Trúc
+## 1. Mục tiêu
 
-```
-9 CSV files (raw)
-      │
-      ▼
-[SQL Server — Tầng Data]
-  ├── 9 bảng staging (raw data)
-  ├── Cleaning: NULL, duplicate, datetime cast
-  └── 6 VIEWs (transformation logic)
-            │
-            ▼ pd.read_sql()
-[Python — Tầng ML & Visualization]
-  ├── EDA & charting (notebooks)
-  ├── Feature engineering (scaling, encoding)
-  ├── Model training (Random Forest, XGBoost, KMeans)
-  └── Artifacts (.pkl)
-            │
-            ▼
-[Streamlit — Tầng Sản Phẩm]
-  ├── Dashboard 5 trang (Revenue, Delivery, RFM, Payments, Prediction)
-  └── Live prediction form
-```
+Xây một pipeline hoàn chỉnh đi từ **9 file CSV thô** (Kaggle) tới **sản phẩm dùng được**
+(REST API + dashboard), trong đó:
 
-**Nguyên tắc thiết kế cốt lõi:**
-- SQL Server chịu trách nhiệm toàn bộ data quality và business logic transformation
-- Python chịu trách nhiệm statistical modeling, ML, và presentation
-- Không làm sạch dữ liệu bằng pandas (`df.dropna()`, `df.fillna()` bị cấm trong pipeline chính)
-- Raw data không bao giờ bị chỉnh sửa trực tiếp
+- **SQL Server** đảm nhận toàn bộ tầng dữ liệu: nạp, làm sạch, và đóng gói business
+  logic thành các VIEW.
+- **Python** đảm nhận tầng Machine Learning, phân tích, trực quan hóa và phục vụ.
+
+Hai bài toán nghiệp vụ được giải quyết:
+1. **Dự đoán đơn sắp bị review tiêu cực** (≤3★) *trước khi* khách chấm sao → can thiệp sớm.
+2. **Phân cụm khách hàng** (RFM) → chăm sóc đúng nhóm.
 
 ---
 
-## 2. Cây Thư Mục Dự Án
+## 2. Sơ đồ kiến trúc tổng thể
 
 ```
-olist_ecommerce/
+┌─────────────────────────────────────────────────────────────────┐
+│  9 CSV thô (data/)                                                │
+└───────────────┬─────────────────────────────────────────────────┘
+                │  notebook 00_import_dataset → BULK load
+                ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  TẦNG DỮ LIỆU — SQL Server (DB: ADY201m_Project_AI2012)          │
+│   00 ingest check → 01 keys (PK/FK)                              │
+│   02–06 data cleaning (mỗi bảng 1 script) → Cleaned_* views      │
+│   07_views/  → Analysis views (Revenue, Delivery, RFM, Payment)  │
+│   08_model_features → Model_Features (95.746 đơn, 1 dòng/đơn)     │
+└───────────────┬─────────────────────────────────────────────────┘
+                │  src/db.py  →  pd.read_sql()   (chỉ ĐỌC view sạch)
+                ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  TẦNG LOGIC + ML — Python (src/ + notebooks/)                    │
+│   src/  : module dùng chung (db, extract, features, train, ...)  │
+│   nb/   : EDA (01–03), modeling (04–05), chẩn đoán/cải tiến (06–08)│
+│   → artifacts: models/*.pkl                                      │
+└───────────────┬─────────────────────────────────────────────────┘
+                │  load_model() — tái dùng logic src/, không viết lại
+                ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  TẦNG SẢN PHẨM — Python                                          │
+│   serve/      : FastAPI REST API + Streamlit demo (MLOps)        │
+│   dashboard/  : Streamlit multi-page (Overview, Map, Payments)   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3. Nguyên tắc thiết kế cốt lõi
+
+1. **Tách tầng rõ ràng:** SQL lo *data quality + business logic*; Python lo *ML + presentation*.
+   Không làm sạch dữ liệu bằng pandas trong pipeline chính (`dropna`/`fillna` chỉ dùng
+   trong preprocessing ML có kiểm soát, không phải để "vá" data thô).
+2. **Raw data bất khả xâm phạm:** 9 CSV gốc không bao giờ bị sửa — luôn là điểm khôi phục.
+3. **Một nguồn sự thật cho mỗi việc:** kết nối DB chỉ ở [`src/db.py`](../src/db.py);
+   feature engineering chỉ ở [`src/features.py`](../src/features.py); notebook/dashboard/API
+   đều **import lại** chứ không copy logic.
+4. **VIEW là lớp abstraction:** mọi nơi chỉ `SELECT * FROM <view>`; đổi cách tính chỉ sửa VIEW.
+5. **Đánh số file theo thứ tự chạy:** nhìn tên là biết chạy gì trước.
+6. **Tránh data leakage:** model chỉ dùng thông tin *known-at-prediction-time* (bỏ cột review comment).
+
+---
+
+## 4. Cây thư mục dự án (thực tế)
+
+```
+ADY201m/
+├── data/                      # 9 CSV thô + output phụ (gitignored)
 │
-├── data/
-│   ├── raw/
-│   └── exports/
+├── sql/                       # TẦNG DỮ LIỆU — chạy theo số thứ tự
+│   ├── 00_ingest_check.sql        # kiểm tra row count / NULL sau khi nạp
+│   ├── 01_setup_and_keys.sql      # PK/FK, ràng buộc khóa
+│   ├── 02_data_cleaning_orders.sql
+│   ├── 03_data_cleaning_customers.sql
+│   ├── 04_data_cleaning_payments.sql
+│   ├── 05_data_cleaning_items.sql
+│   ├── 06_data_cleaning_reviews.sql   # dedup review, giữ bản mới nhất
+│   ├── 07_views/                  # Analysis Views (5 view nghiệp vụ)
+│   │   ├── revenue_analysis.sql
+│   │   ├── delivery_tracking.sql
+│   │   ├── rfm_aggregation.sql
+│   │   ├── rfm_segments.sql
+│   │   └── payment_methods.sql
+│   ├── 08_model_features.sql      # gom đặc trưng cho ML → Model_Features
+│   └── type_parsing/              # helper ép kiểu (date/numeric) + diagnostic
 │
-├── sql/
-│   ├── 01_schema_create.sql
-│   ├── 02_ingest_check.sql
-│   ├── 03_clean.sql
-│   ├── 04_views/
-│   │   ├── vw_revenue_monthly.sql
-│   │   ├── vw_delivery_by_state.sql
-│   │   ├── vw_rfm_base.sql
-│   │   ├── vw_rfm_segments.sql
-│   │   ├── vw_payment_methods.sql
-│   │   └── vw_model_features.sql
-│   └── 05_audit_queries.sql
+├── src/                       # TẦNG LOGIC dùng chung (10 module)
+│   ├── db.py                      # SQLAlchemy engine (Windows Auth)
+│   ├── clean.py                   # chạy toàn bộ SQL cleaning bằng 1 lệnh
+│   ├── extract.py                 # query VIEW → DataFrame
+│   ├── features.py                # preprocessing + engineer_features (28 đặc trưng)
+│   ├── train_model.py             # train + tuning (Optuna + CV)
+│   ├── evaluate.py                # metrics, threshold theo chi phí
+│   ├── segment.py                 # KMeans / RFM (Model B)
+│   ├── predict.py                 # giao diện dự đoán thống nhất
+│   ├── diagnostics.py             # overfit/underfit, learning curve
+│   └── interpret.py               # SHAP (TreeSHAP)
 │
-├── notebooks/
-│   ├── 01_EDA.ipynb
-│   ├── 02_geo_map.ipynb
-│   ├── 03_rfm_analysis.ipynb
-│   ├── 04_modeling_review_score.ipynb
-│   └── 05_clustering_kmeans.ipynb
+├── notebooks/                 # TẦNG PHÂN TÍCH (10 notebook)
+│   ├── 00_connect_sql_server.ipynb   # setup kết nối
+│   ├── 00_import_dataset.ipynb       # nạp 9 CSV vào SQL Server
+│   ├── 01_EDA.ipynb                  # khám phá tổng quan
+│   ├── 02_customer_map.ipynb         # bản đồ địa lý khách hàng
+│   ├── 03_payments.ipynb             # phân tích thanh toán
+│   ├── 04_modeling_review_score.ipynb# Model A (review/dissatisfaction)
+│   ├── 05_clustering_kmeans.ipynb    # Model B (KMeans RFM)
+│   ├── 06_overfit_underfit_check.ipynb
+│   ├── 07_model_a_interpretability.ipynb
+│   └── 08_clustering_improve.ipynb   # cải tiến Model B (log-transform)
 │
-├── src/
-│   ├── db.py
-│   ├── extract.py
-│   ├── features.py
-│   ├── train.py
-│   ├── evaluate.py
-│   └── predict.py
+├── models/                    # Artifacts .pkl (gitignored)
+│   ├── dissatisfaction_model.pkl     # Model A chính (nhị phân)
+│   ├── review_score_model.pkl        # Model A phụ (5-class)
+│   ├── kmeans_model.pkl              # Model B (RFM thô)
+│   └── kmeans_log_model.pkl          # Model B (log-transform, dùng cho API)
 │
-├── dashboard/
-│   ├── app.py
+├── serve/                     # TẦNG SẢN PHẨM — MLOps
+│   ├── api.py                     # FastAPI REST API (4 endpoint)
+│   └── streamlit_demo.py          # form demo dự đoán trực tiếp
+│
+├── dashboard/                 # TẦNG SẢN PHẨM — báo cáo
+│   ├── app.py                     # entry: sidebar filter → session_state
 │   ├── pages/
-│   │   ├── 01_revenue.py
-│   │   ├── 02_delivery.py
-│   │   ├── 03_rfm.py
-│   │   ├── 04_payments.py
-│   │   └── 05_prediction.py
-│   └── components/
-│       ├── charts.py
-│       └── maps.py
-│
-├── models/
-│   ├── review_score_model.pkl
-│   └── kmeans_model.pkl
+│   │   ├── 1_overview.py
+│   │   ├── 2_customer_map.py
+│   │   └── 3_payments.py
+│   └── utils/
+│       ├── db.py                  # load_table / load_view (+ cache)
+│       └── charts.py              # hàm vẽ tái sử dụng
 │
 ├── reports/
-│   ├── audit_report.txt
-│   └── evaluation_report.md
-│
-├── .env
+│   ├── audit_report.txt           # chất lượng dữ liệu
+│   └── evaluation_report.md       # số liệu model đầy đủ
+├── docs/
+│   └── olist_pipeline_report.md   # (file này)
+├── .env / .env.example        # connection string (gitignored)
 ├── requirements.txt
-├── README.md
-└── .gitignore
+└── README.md
 ```
 
-### Giải thích từng folder
-
-#### 📁 `data/`
-
-| Sub-folder | Nội dung | Mục tiêu |
-|---|---|---|
-| `raw/` | 9 file CSV gốc từ Kaggle | Giữ nguyên bản dữ liệu gốc — không bao giờ chỉnh sửa. Đây là điểm khôi phục nếu pipeline lỗi |
-| `exports/` | CSV output từ SQL (rfm_segments, revenue_monthly, model_features) | Vùng trung gian khi cần share data với người không có quyền truy cập SQL Server |
-
-> ⚠️ Toàn bộ folder `data/` phải có trong `.gitignore`. Không commit data lên GitHub.
-
 ---
 
-#### 📁 `sql/`
+## 5. Chi tiết từng tầng
 
-| File / Sub-folder | Nội dung | Mục tiêu |
-|---|---|---|
-| `01_schema_create.sql` | CREATE TABLE cho 9 bảng, khai báo PK/FK, kiểu dữ liệu | Đặt nền móng cấu trúc database. Chạy một lần duy nhất khi setup project |
-| `02_ingest_check.sql` | Kiểm tra row count, % NULL, duplicate key sau khi load CSV | Xác nhận data được nạp đúng và đầy đủ trước khi làm bất cứ thứ gì tiếp theo |
-| `03_clean.sql` | Xử lý NULL, cast datetime, chuẩn hóa category | Tầng làm sạch chính thức — toàn bộ logic ở đây, không phải trong Python |
-| `04_views/` | 6 file SQL tạo VIEW riêng biệt | Tầng transformation: mỗi VIEW là một đơn vị logic độc lập, tái sử dụng được |
-| `05_audit_queries.sql` | Ad-hoc queries kiểm tra chất lượng data | Document hóa quá trình kiểm tra — giúp người review code hiểu bạn đã kiểm soát gì |
+### 5.1. Tầng dữ liệu — `sql/`
 
-**Tại sao đánh số `01_`, `02_`?**
-Thứ tự thực thi rõ ràng. Người mới vào team nhìn vào biết ngay chạy file nào trước mà không cần đọc README.
+Chạy tuần tự theo số thứ tự (nên dùng [`src/clean.py`](../src/clean.py): `python -m src.clean`
+chạy hết `00`→`08` bằng 1 lệnh).
 
-**Tại sao `04_views/` là subfolder riêng?**
-Mỗi VIEW là một logic độc lập. Tách thư mục giúp nhiều người làm song song mà không conflict, dễ tìm và sửa từng VIEW đơn lẻ.
+| File / thư mục | Vai trò |
+|---|---|
+| `00_ingest_check.sql` | Xác nhận 9 bảng nạp đủ/đúng (row count, % NULL, duplicate key). |
+| `01_setup_and_keys.sql` | Khai báo PRIMARY KEY / FOREIGN KEY liên kết các bảng. |
+| `02`–`06_data_cleaning_*.sql` | Làm sạch **theo từng bảng** (orders, customers, payments, items, reviews): ép kiểu datetime, chuẩn hóa, dedup review. Mỗi script sinh ra một **Cleaned View** (`Cleaned_Orders`, `Cleaned_Customers`, `Cleaned_Orders_Payments`, `Cleaned_Orders_Items`, `Cleaned_Order_Reviews`). |
+| `07_views/` | **5 Analysis View** đóng gói business logic, build trên các Cleaned View. |
+| `08_model_features.sql` | Gom tất cả thành bảng đặc trưng `Model_Features` — 95.746 đơn, 1 dòng/đơn, là đầu vào ML. |
+| `type_parsing/` | Helper ép kiểu ngày/số an toàn + `diagnostic_check` kiểm tra. |
 
----
-
-#### 📁 `notebooks/`
-
-| File | Nội dung | Mục tiêu |
-|---|---|---|
-| `01_EDA.ipynb` | Query VIEW → chart doanh thu, giao hàng, thanh toán | Khám phá dữ liệu, phát hiện pattern và anomaly |
-| `02_geo_map.ipynb` | Bản đồ phân bố khách hàng theo lat/lon | Trực quan hóa địa lý — insight mà bảng số không thể hiện được |
-| `03_rfm_analysis.ipynb` | Visualize RFM segments: scatter, bar chart | Hiểu phân bổ khách hàng theo giá trị kinh doanh |
-| `04_modeling_review_score.ipynb` | Train model dự đoán review score (1–5 sao) | Thử nghiệm, so sánh model, chọn thuật toán tốt nhất |
-| `05_clustering_kmeans.ipynb` | Elbow method, train KMeans, visualize clusters | Phân cụm không giám sát — tìm nhóm khách hàng tự nhiên trong data |
-
-**Nguyên tắc quan trọng:**
-Notebook chỉ chứa: import, gọi hàm từ `src/`, vẽ chart, in kết quả. Logic phức tạp đã được trích xuất vào `src/`. Đây là ranh giới phân biệt portfolio project với production project.
-
----
-
-#### 📁 `src/`
-
-| File | Nội dung | Mục tiêu |
-|---|---|---|
-| `db.py` | SQLAlchemy engine, đọc connection string từ `.env` | Một điểm duy nhất quản lý kết nối DB — khi đổi DB engine chỉ sửa file này |
-| `extract.py` | Hàm query từng VIEW → trả về pandas DataFrame | Tách biệt tầng data access khỏi tầng logic — dễ mock khi viết unit test |
-| `features.py` | StandardScaler, OneHotEncoder, train/test split | Toàn bộ preprocessing ML tập trung một chỗ — notebook và dashboard cùng import |
-| `train.py` | Train model, lưu artifact `.pkl` | Script có thể chạy độc lập từ terminal: `python src/train.py` |
-| `evaluate.py` | Tính metrics, vẽ SHAP, confusion matrix | Tách evaluation khỏi training — có thể re-evaluate model cũ mà không train lại |
-| `predict.py` | Hàm `predict(input_dict) → result` | Giao diện thống nhất cho cả dashboard và API tương lai |
-
-**Tại sao tách thành 6 file thay vì 1 file lớn?**
-Nguyên tắc Single Responsibility: mỗi file làm đúng một việc. Khi cần thay đổi cách kết nối DB, chỉ sửa `db.py` — không ảnh hưởng đến `train.py` hay `predict.py`. Khi muốn đổi model từ Random Forest sang LightGBM, chỉ sửa `train.py`.
-
----
-
-#### 📁 `dashboard/`
-
-| File / Sub-folder | Nội dung | Mục tiêu |
-|---|---|---|
-| `app.py` | Streamlit entry point, cấu hình sidebar navigation | Điểm khởi động duy nhất: `streamlit run dashboard/app.py` |
-| `pages/01_revenue.py` | Trang doanh thu: KPI cards, line chart theo tháng, bar chart theo quý | Cung cấp cái nhìn tổng quan về hiệu quả kinh doanh theo thời gian |
-| `pages/02_delivery.py` | Trang giao hàng: bar chart theo bang, tỷ lệ giao đúng hẹn | Giúp stakeholder xác định bang nào có vấn đề logistics |
-| `pages/03_rfm.py` | Trang RFM: scatter Recency vs Monetary, bảng summary segment | Visualize phân khúc khách hàng để hỗ trợ quyết định marketing |
-| `pages/04_payments.py` | Trang thanh toán: donut chart, bar chart số kỳ trả góp | Phân tích hành vi thanh toán để tối ưu checkout experience |
-| `pages/05_prediction.py` | Trang live prediction: form input → dự đoán điểm đánh giá | Demo ML model trực tiếp cho stakeholder phi kỹ thuật |
-| `components/charts.py` | Hàm vẽ chart tái sử dụng, color palette toàn dashboard | Đảm bảo visual consistency — đổi màu toàn bộ dashboard chỉ cần sửa 1 chỗ |
-| `components/maps.py` | Hàm vẽ bản đồ plotly mapbox | Tách map logic ra khỏi page logic |
-
-**Tại sao `pages/` và `components/` tách riêng?**
-`pages/` là nơi Streamlit tự động tạo navigation sidebar — chuẩn của Streamlit multi-page app. `components/` là library nội bộ của project — các hàm được tái sử dụng qua nhiều trang, không copy-paste code.
-
----
-
-#### 📁 `models/`
-
-| File | Nội dung | Mục tiêu |
-|---|---|---|
-| `review_score_model.pkl` | Trained model dự đoán review score | Artifact của Phase 5 — được load bởi `predict.py` và dashboard |
-| `kmeans_model.pkl` | Trained KMeans model phân cụm khách hàng | Artifact của Phase 5 — có thể dùng để gán cluster cho khách hàng mới |
-
-> `models/` cũng nên có trong `.gitignore` — file `.pkl` có thể nặng hàng trăm MB. Trong thực tế, model được lưu trên model registry (MLflow) hoặc cloud storage.
-
----
-
-#### 📁 `reports/`
-
-| File | Nội dung | Mục tiêu |
-|---|---|---|
-| `audit_report.txt` | Kết quả kiểm tra data quality: row count, % NULL, phân bố | Document hóa tình trạng data trước và sau cleaning — đưa cho stakeholder xem |
-| `evaluation_report.md` | Metrics của model: Accuracy, F1, AUC, confusion matrix | Bằng chứng định lượng về hiệu quả model — không phải ai cũng đọc được code |
-
----
-
-#### Files ở root
-
-| File | Nội dung | Mục tiêu |
-|---|---|---|
-| `.env` | SQL Server connection string, API keys | Tách credentials khỏi code — không bao giờ commit lên Git |
-| `requirements.txt` | Toàn bộ Python dependencies với version | Người khác clone về chạy `pip install -r requirements.txt` là đủ để setup |
-| `README.md` | Hướng dẫn setup, chạy project, mô tả kiến trúc | Tài liệu đầu tiên người mới đọc — viết tốt = project chuyên nghiệp |
-| `.gitignore` | Loại `data/`, `models/`, `.env`, `__pycache__/` | Bảo vệ credentials và tránh commit file lớn không cần thiết |
-
----
-
-## Phase 1 — Schema Design & Ingestion
-
-### Nội dung
-
-- Viết `sql/01_schema_create.sql`: CREATE TABLE cho 9 bảng với đúng kiểu dữ liệu SQL Server, PRIMARY KEY và FOREIGN KEY relationship
-- Viết `sql/02_ingest_check.sql`: kiểm tra row count từng bảng, % NULL từng cột, duplicate trên các key ID quan trọng
-- Viết `src/db.py`: SQLAlchemy engine kết nối SQL Server qua pyodbc, đọc connection string từ `.env`
-
-### Mục tiêu
-
-Đảm bảo toàn bộ 9 bảng được nạp vào SQL Server đúng và đầy đủ trước khi bắt đầu bất kỳ bước xử lý nào. Row count sau khi import phải khớp với số dòng trong CSV gốc. Kiểu dữ liệu phải được khai báo đúng ngay từ đầu — sửa sau tốn gấp đôi công.
-
-### Artifacts tạo ra
-
-- `sql/01_schema_create.sql`
-- `sql/02_ingest_check.sql`
-- `src/db.py`
-
----
-
-## Phase 2 — Làm Sạch Dữ Liệu bằng SQL
-
-### Nội dung
-
-- Viết `sql/03_clean.sql`:
-  - Cast các cột timestamp (`order_purchase_timestamp`, `order_delivered_customer_date`, `order_estimated_delivery_date`) sang kiểu DATETIME
-  - Xóa duplicate `order_id`, giữ lại bản ghi mới nhất
-  - Xử lý NULL trong cột ngày giao hàng: giữ nguyên là NULL, không impute (flag để xử lý ở Phase 5)
-  - Chuẩn hóa `product_category_name` từ tiếng Bồ Đào Nha sang tiếng Anh bằng JOIN với bảng translation
-
-### Mục tiêu
-
-Tạo ra một tập dữ liệu sạch và nhất quán trong SQL Server mà mọi bước tiếp theo đều có thể tin tưởng. Toàn bộ logic làm sạch được viết bằng SQL — không phải pandas — để đảm bảo tính reproducible và khả năng audit. Bất kỳ ai có quyền truy cập SQL Server đều có thể kiểm tra lại kết quả mà không cần chạy Python.
-
-### Artifacts tạo ra
-
-- `sql/03_clean.sql`
-
----
-
-## Phase 3 — SQL VIEWs (Tầng Transformation)
-
-### Nội dung
-
-Tạo 6 VIEW trong `sql/04_views/`. Mỗi VIEW phải chạy độc lập mà không phụ thuộc VIEW khác.
+**5 Analysis View (`07_views/`):**
 
 | VIEW | Nội dung |
 |---|---|
-| `vw_revenue_monthly` | Doanh thu theo tháng và quý: SUM payment_value, order count, average order value |
-| `vw_delivery_by_state` | Thời gian giao hàng trung bình theo bang (DATEDIFF ngày), tỷ lệ giao đúng hẹn |
-| `vw_rfm_base` | Recency (ngày từ lần mua cuối), Frequency (số đơn), Monetary (tổng chi tiêu) cho từng khách hàng |
-| `vw_rfm_segments` | RFM score 1–5 bằng NTILE(5), gán nhãn segment: Champions, Loyal, At Risk, Lost |
-| `vw_payment_methods` | Số lượng và % từng payment_type, trung bình số kỳ trả góp |
-| `vw_model_features` | Feature set cho ML: delivery_days, price, freight_value, payment_installments, payment_type, customer_state, seller_state, review_score (target) |
+| `Revenue_Analysis` | Doanh thu theo tháng/quý, số đơn, AOV. |
+| `Delivery_Tracking` | Thời gian giao trung bình theo bang, tỷ lệ giao đúng hẹn. |
+| `RFM_Aggregation` | Recency / Frequency / Monetary thô cho từng khách (không có nhãn segment). |
+| `RFM_Segments` | Build trên `RFM_Aggregation`, thêm điểm R/F/M + nhãn segment. |
+| `Payment_Methods_Analysis` | Phân bố loại thanh toán, số kỳ trả góp trung bình. |
 
-### Mục tiêu
+> **Lưu ý kế thừa:** dùng `RFM_Aggregation` khi cần giá trị R/F/M gốc (đầu vào KMeans);
+> dùng `RFM_Segments` khi cần nhãn/lọc theo segment (chart, dashboard).
 
-Tạo tầng abstraction giữa raw tables và tầng Python. Thay vì mỗi notebook viết lại SQL phức tạp, tất cả chỉ cần `SELECT * FROM vw_ten_view`. Khi business logic thay đổi (ví dụ: cách tính RFM), chỉ sửa VIEW — toàn bộ notebooks và dashboard tự động cập nhật mà không cần sửa Python code.
+### 5.2. Tầng logic dùng chung — `src/`
 
-### Artifacts tạo ra
+Mỗi module làm đúng một việc (Single Responsibility). Notebook / dashboard / API chỉ
+**gọi** các hàm này.
 
-- `sql/04_views/vw_revenue_monthly.sql`
-- `sql/04_views/vw_delivery_by_state.sql`
-- `sql/04_views/vw_rfm_base.sql`
-- `sql/04_views/vw_rfm_segments.sql`
-- `sql/04_views/vw_payment_methods.sql`
-- `sql/04_views/vw_model_features.sql`
+| Module | Vai trò |
+|---|---|
+| `db.py` | Engine SQLAlchemy (DB `ADY201m_Project_AI2012`, Windows Auth, ODBC Driver 17), `get_engine()` cache 1 lần; helper `load_table` / `load_view` / `run_query`. |
+| `clean.py` | Chạy toàn bộ SQL cleaning `00`→`08` bằng 1 lệnh. |
+| `extract.py` | Query VIEW → DataFrame (tách tầng data access). |
+| `features.py` | Preprocessing (ColumnTransformer: impute+scale numeric, one-hot categorical) + `engineer_features` tạo 28 đặc trưng, xử lý imbalance. |
+| `train_model.py` | Train + dò tham số (Optuna TPE + StratifiedKFold CV). |
+| `evaluate.py` | Metrics, confusion matrix, chọn ngưỡng theo chi phí. |
+| `segment.py` | Model B — KMeans trên RFM. |
+| `predict.py` | Giao diện dự đoán thống nhất (`load_model`, `predict_dissatisfaction`, `predict_review_score`, `assign_cluster`) cho cả dashboard và API. |
+| `diagnostics.py` | Kiểm tra overfit/underfit, learning curve. |
+| `interpret.py` | Giải thích model bằng SHAP (TreeSHAP sẵn trong XGBoost). |
 
----
+### 5.3. Tầng phân tích — `notebooks/`
 
-## Phase 4 — EDA & Trực Quan Hóa
+Notebook chỉ chứa: import, gọi hàm `src/`, vẽ chart, in kết quả — logic nặng đã ở `src/`.
 
-### Nội dung
-
-**`01_EDA.ipynb`** — Phân tích tổng quan:
-- Kết nối SQL Server qua `src/db.py`, query từng VIEW bằng `pd.read_sql()`
-- Line chart doanh thu theo tháng, bar chart theo quý (plotly)
-- Horizontal bar chart thời gian giao hàng theo bang
-- Donut chart phân bố phương thức thanh toán
-
-**`02_geo_map.ipynb`** — Bản đồ địa lý:
-- Query lat/lon từ bảng geolocation
-- Vẽ scatter map mật độ khách hàng bằng `plotly.express.scatter_mapbox`
-- Tô màu theo bang, kích thước theo số đơn hàng
-
-**`03_rfm_analysis.ipynb`** — Phân tích RFM:
-- Query `vw_rfm_segments`
-- Scatter plot Recency vs Monetary, tô màu theo segment
-- Bar chart số lượng khách hàng mỗi segment
-
-### Mục tiêu
-
-Trả lời các câu hỏi kinh doanh bằng visualization trước khi đưa ra bất kỳ quyết định nào về modeling. EDA không phải bước "làm cho xong" — đây là nơi phát hiện anomaly, outlier, và data quality issue mà Phase 2 có thể bỏ sót. Kết quả EDA cũng là nội dung chính của dashboard Phase 6.
-
-### Artifacts tạo ra
-
-- `notebooks/01_EDA.ipynb` (có inline charts)
-- `notebooks/02_geo_map.ipynb` (có bản đồ plotly)
-- `notebooks/03_rfm_analysis.ipynb` (có scatter + bar chart)
-
----
-
-## Phase 5 — Machine Learning
-
-### Nội dung
-
-**Model A — Dự đoán Review Score** (`04_modeling_review_score.ipynb`):
-- Source data: `vw_model_features` qua `pd.read_sql()`
-- Target: `review_score` — phân loại 5 class (1 đến 5 sao)
-- Preprocessing trong Python: StandardScaler cho numeric, OneHotEncoder cho `customer_state` và `seller_state`
-- Train 3 model baseline: Random Forest, XGBoost, Logistic Regression
-- Đánh giá bằng 5-fold StratifiedKFold: Accuracy, F1-macro, AUC-OvR
-- Lưu model tốt nhất vào `models/review_score_model.pkl`
-
-**Model B — Phân Cụm Khách Hàng** (`05_clustering_kmeans.ipynb`):
-- Source data: `vw_rfm_base` — dùng giá trị R, F, M gốc (không phải score)
-- Scale bằng StandardScaler
-- Xác định K tối ưu bằng Elbow method (K=2 đến 10, vẽ inertia curve)
-- Train KMeans với K được chọn, gán nhãn cluster vào DataFrame
-- Visualize 3D scatter (trục R, F, M) bằng plotly
-- Lưu model vào `models/kmeans_model.pkl`
-
-### Mục tiêu
-
-Tạo ra hai model có thể giải thích được — không phải black box. Review score prediction giúp dự báo sự không hài lòng của khách hàng trước khi nó xảy ra (dựa trên thời gian giao hàng và giá). KMeans segmentation cung cấp phân khúc khách hàng khách quan, bổ sung cho RFM rule-based của Phase 3. Cả hai model được lưu dưới dạng artifact để tái sử dụng ở dashboard mà không cần train lại.
-
-### Acceptance Criteria
-
-- Review score model đạt F1-macro > 0.35 trên test set (ngưỡng baseline)
-- KMeans elbow plot được vẽ và K được xác nhận trước khi train
-- Cả hai model load được từ `.pkl` mà không lỗi
-
-### Artifacts tạo ra
-
-- `notebooks/04_modeling_review_score.ipynb`
-- `notebooks/05_clustering_kmeans.ipynb`
-- `models/review_score_model.pkl`
-- `models/kmeans_model.pkl`
-- `reports/evaluation_report.md`
-
----
-
-## Phase 6 — Streamlit Dashboard
-
-### Nội dung
-
-**`dashboard/app.py`** — Entry point và cấu hình chung: navigation sidebar, color palette, kết nối DB.
-
-**5 trang dashboard:**
-
-| Trang | Nội dung | Insight cung cấp |
+| Nhóm | Notebook | Vai trò |
 |---|---|---|
-| `01_revenue.py` | KPI cards (tổng doanh thu, tổng đơn, AOV), line chart tháng, bar chart quý | Xu hướng doanh thu theo thời gian, so sánh quý |
-| `02_delivery.py` | Horizontal bar chart avg delivery days theo bang (màu xanh/vàng/đỏ), tỷ lệ đúng hẹn | Bang nào có vấn đề logistics, cần cải thiện |
-| `03_rfm.py` | Scatter Recency vs Monetary theo segment, bảng summary, bộ lọc segment | Phân bổ giá trị khách hàng, hỗ trợ quyết định marketing |
-| `04_payments.py` | Donut chart % payment type, bar chart avg installments | Hành vi thanh toán, tối ưu checkout |
-| `05_prediction.py` | Form nhập liệu (sliders + dropdowns) → dự đoán rating + SHAP force plot | Demo ML model trực tiếp, giải thích dự đoán cho stakeholder |
+| Setup | `00_connect_sql_server`, `00_import_dataset` | Kết nối + nạp 9 CSV (chạy 1 lần). |
+| EDA | `01_EDA`, `02_customer_map`, `03_payments` | Khám phá dữ liệu + trực quan hóa. |
+| Modeling | `04_modeling_review_score`, `05_clustering_kmeans` | Train Model A + Model B. |
+| Chẩn đoán / cải tiến | `06_overfit_underfit_check`, `07_model_a_interpretability`, `08_clustering_improve` | Kiểm tra sức khỏe Model A, SHAP, cải tiến Model B. |
 
-**`dashboard/components/charts.py`** — Định nghĩa color palette và các hàm vẽ chart tái sử dụng.
+### 5.4. Tầng mô hình — `models/`
 
-**`dashboard/components/maps.py`** — Hàm vẽ scatter mapbox tái sử dụng.
+| Artifact | Mô tả |
+|---|---|
+| `dissatisfaction_model.pkl` | **Model A chính** — phân loại nhị phân "không hài lòng" (review ≤3★). |
+| `review_score_model.pkl` | Model A phụ — dự đoán 1–5★ (5-class). |
+| `kmeans_model.pkl` | Model B — KMeans trên RFM thô. |
+| `kmeans_log_model.pkl` | Model B cải tiến (log-transform) — **bản dùng cho API**. |
 
-### Constraints quan trọng
+> Bài toán 5-class chạm trần (F1-macro 0.304) nên được **reframe** sang nhị phân làm
+> deliverable chính (đạt mốc). Chi tiết số liệu: [`evaluation_report.md`](../reports/evaluation_report.md).
 
-- Tất cả data PHẢI đọc từ SQL Server VIEWs qua `src/db.py` — không hardcode DataFrame
-- Dùng `st.cache_data` trên tất cả hàm query SQL (TTL = 3600 giây)
-- Color palette nhất quán toàn dashboard — định nghĩa một lần trong `components/charts.py`
+### 5.5. Tầng sản phẩm — `serve/` & `dashboard/`
 
-### Mục tiêu
+**`serve/` — MLOps (FastAPI):** đóng gói model thành REST API; tái dùng
+`src.features` + `src.predict`, không viết lại logic. 4 endpoint:
 
-Biến toàn bộ kết quả phân tích và ML model thành sản phẩm có thể sử dụng được bởi người không biết code. Dashboard phải đủ tốt để demo trong buổi phỏng vấn hoặc trình bày cho stakeholder phi kỹ thuật. Trang Prediction là điểm khác biệt lớn nhất so với portfolio thông thường — nó chứng minh pipeline thực sự end-to-end.
+| Endpoint | Chức năng |
+|---|---|
+| `GET /health` | Kiểm tra API sống + model nào đã nạp. |
+| `POST /predict/dissatisfaction` | Đơn hàng → xác suất bị review tiêu cực + mức rủi ro. |
+| `POST /predict/review-score` | Đơn hàng → dự đoán số sao 1–5. |
+| `POST /predict/segment` | R/F/M → cụm khách + tên segment (suy ra từ tâm cụm, không hard-code). |
 
-### Artifacts tạo ra
+`streamlit_demo.py`: form bấm thử trực tiếp các endpoint trên.
 
-- `dashboard/app.py`
-- `dashboard/pages/01_revenue.py` đến `05_prediction.py`
-- `dashboard/components/charts.py`
-- `dashboard/components/maps.py`
+**`dashboard/` — Streamlit multi-page:** `app.py` là entry point, dựng sidebar filter
+(khoảng ngày, bang) → lưu vào `session_state` → chuyển sang trang `1_overview`. Ba trang:
+`1_overview`, `2_customer_map`, `3_payments`. Hàm dùng chung ở `utils/` (`db.py` đọc
+table/view có cache, `charts.py` vẽ chart).
+
+> Dữ liệu dashboard luôn đọc từ SQL Server qua `utils/db.py` — không hardcode DataFrame.
+> Chạy: `cd dashboard && streamlit run app.py`.
+
+### 5.6. `reports/` & `docs/`
+
+| File | Vai trò |
+|---|---|
+| `reports/audit_report.txt` | Báo cáo chất lượng dữ liệu (row count, NULL, phân bố). |
+| `reports/evaluation_report.md` | Số liệu model đầy đủ (Model A + B). |
+| `docs/olist_pipeline_report.md` | Tài liệu kiến trúc này. |
 
 ---
 
-## 9. Phân Chia Trách Nhiệm SQL vs Python
+## 6. Phân chia trách nhiệm SQL vs Python
 
 | Tác vụ | SQL Server | Python |
 |---|---|---|
-| Load raw CSV | ✅ BULK INSERT | ❌ |
-| Kiểm tra NULL, duplicate | ✅ Audit queries | ❌ |
-| Cast datetime, join bảng | ✅ `03_clean.sql` | ❌ |
-| Tính doanh thu, delivery time | ✅ VIEW | ❌ |
-| Tính RFM score (NTILE) | ✅ VIEW | ❌ |
-| Gán nhãn RFM segment | ✅ CASE WHEN trong VIEW | ❌ |
-| Train/test split | ❌ | ✅ `features.py` |
-| StandardScaler, OneHotEncoder | ❌ | ✅ `features.py` |
-| Cross-validation, train model | ❌ | ✅ `train.py` |
-| SHAP, confusion matrix | ❌ | ✅ `evaluate.py` |
-| Live prediction | ❌ | ✅ `predict.py` |
-| Visualization, dashboard | ❌ | ✅ notebooks + Streamlit |
+| Nạp 9 CSV thô | ✅ (notebook `00_import_dataset`) | — |
+| Kiểm tra NULL / duplicate / row count | ✅ `00_ingest_check` | — |
+| PK/FK, ép datetime, dedup, dịch category | ✅ `01`–`06` | — |
+| Tính doanh thu / delivery / RFM / payment | ✅ Analysis Views | — |
+| Gom bảng đặc trưng cho ML | ✅ `08_model_features` | — |
+| Train/test split, scale, one-hot | — | ✅ `features.py` |
+| Tuning + train model | — | ✅ `train_model.py`, `segment.py` |
+| Đánh giá, chẩn đoán, SHAP | — | ✅ `evaluate.py`, `diagnostics.py`, `interpret.py` |
+| Dự đoán trực tiếp | — | ✅ `predict.py`, `serve/api.py` |
+| Trực quan hóa / dashboard | — | ✅ notebooks + `dashboard/` |
 
-**Quy tắc phán xét nhanh:**
-- Nếu logic có thể viết bằng SQL và không cần thư viện Python → SQL
-- Nếu cần numpy, sklearn, hay bất kỳ ML library nào → Python
-- Nếu không chắc → SQL (dễ audit hơn, dễ debug hơn, ít phụ thuộc hơn)
+**Quy tắc phán xét nhanh:** logic viết được bằng SQL thuần → để SQL (dễ audit, dễ debug);
+cần numpy/sklearn/xgboost → Python; lưỡng lự → SQL.
 
 ---
 
-## 10. Checklist Hoàn Thành
+## 7. Luồng chạy end-to-end
 
-### Phase 1 — Ingestion
-- [ ] 9 bảng load vào SQL Server với row count khớp CSV gốc
-- [ ] `02_ingest_check.sql` chạy không lỗi, kết quả được lưu vào `reports/audit_report.txt`
-- [ ] `src/db.py` kết nối thành công, đọc connection string từ `.env`
-
-### Phase 2 — Cleaning
-- [ ] `03_clean.sql` chạy không lỗi
-- [ ] Timestamp columns đúng kiểu DATETIME trong SQL Server
-- [ ] Duplicate orders đã được xử lý
-- [ ] `product_category_name` đã được dịch sang tiếng Anh
-
-### Phase 3 — VIEWs
-- [ ] Cả 6 VIEW chạy không lỗi trong SQL Server Management Studio
-- [ ] `vw_rfm_segments` trả về đúng 5 nhãn segment phân biệt
-- [ ] `vw_model_features` không có NULL ở cột `review_score` và `delivery_days`
-
-### Phase 4 — EDA
-- [ ] 3 notebook chạy từ đầu đến cuối không lỗi
-- [ ] Bản đồ phân bố khách hàng hiển thị đúng
-- [ ] Charts có title, axis label, legend rõ ràng
-
-### Phase 5 — ML
-- [ ] Review score model F1-macro > 0.35 trên held-out test set — **KHÔNG ĐẠT (0.304)**: trần thực tế của bài toán 5-class (imbalance nặng); đã reframe sang model nhị phân "không hài lòng" (ROC-AUC 0.72, F1 0.47 — đạt) làm deliverable chính. Xem `reports/evaluation_report.md`.
-- [x] Elbow plot được vẽ và K được xác nhận trước khi train KMeans (K=4)
-- [x] Cả ba file `.pkl` (review_score, dissatisfaction, kmeans) load được bằng `joblib.load()` không lỗi (round-trip assert trong notebook)
-- [x] `reports/evaluation_report.md` có đủ metrics và interpretation (Model A + Model B)
-
-### Phase 6 — Dashboard
-- [ ] `streamlit run dashboard/app.py` chạy không lỗi
-- [ ] Cả 5 trang load được dữ liệu từ SQL Server
-- [ ] Trang Prediction trả về kết quả hợp lệ (1–5 sao) cho bất kỳ input nào
-- [ ] `st.cache_data` được áp dụng trên tất cả hàm query SQL
+```
+1. pip install -r requirements.txt
+2. Tạo DB trên SQL Server, copy .env.example → .env (chỉnh DB_SERVER nếu cần)
+3. notebook 00_import_dataset      → nạp 9 CSV vào SQL Server
+4. python -m src.clean            → chạy SQL 00→08 (clean + views + features)
+5. notebook 04, 05, 08            → train, sinh models/*.pkl
+6. uvicorn serve.api:app --reload → bật REST API (http://127.0.0.1:8000/docs)
+7. cd dashboard && streamlit run app.py  → bật dashboard
+```
 
 ---
 
-*Report này được tạo cho dự án Olist Brazilian E-Commerce DS Pipeline.*
-*Stack: SQL Server · Python · pandas · scikit-learn · XGBoost · Streamlit · plotly*
+*Stack: SQL Server · Python · pandas · scikit-learn · XGBoost · Optuna · SHAP · FastAPI · Streamlit · plotly · folium*
