@@ -1,0 +1,29 @@
+# --- Core data / DB ---
+pandas
+numpy
+sqlalchemy
+pyodbc
+python-dotenv
+
+# --- ML (Phase 5) ---
+scikit-learn
+xgboost
+optuna
+joblib
+matplotlib
+
+# --- Dashboard EDA ---
+streamlit
+plotly
+folium
+streamlit-folium
+
+# --- MLOps: serving (FastAPI) + demo gọi API ---
+fastapi
+uvicorn
+requests
+httpx
+
+# --- Notebook execution (dev) ---
+nbformat
+nbclient

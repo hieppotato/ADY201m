@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Olist E-Commerce Analytics & ML - Presentation</title>
+    <!-- Reveal.js CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.5.0/reset.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.5.0/reveal.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.5.0/theme/dracula.min.css" id="theme">
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        .reveal { font-family: 'Inter', sans-serif; }
+        .reveal h1, .reveal h2, .reveal h3, .reveal h4 {
+            font-family: 'Inter', sans-serif;
+            text-transform: none;
+            font-weight: 700;
+        }
+        .highlight { color: #ff79c6; }
+        .success { color: #50fa7b; }
+        .warning { color: #f1fa8c; }
+        .danger { color: #ff5555; }
+        
+        .box {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 25px;
+            border-radius: 12px;
+            border-left: 6px solid #bd93f9;
+            margin-top: 20px;
+            text-align: left;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            backdrop-filter: blur(5px);
+        }
+        
+        .reveal ul, .reveal ol {
+            display: block;
+            margin-top: 20px;
+        }
+        .reveal li { margin-bottom: 15px; font-size: 0.85em; }
+        
+        .badge {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            background: #44475a;
+            font-size: 0.5em;
+            vertical-align: middle;
+            margin-bottom: 10px;
+        }
+        
+        .gradient-text {
+            background: -webkit-linear-gradient(45deg, #bd93f9, #ff79c6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .slide-number {
+            font-size: 24px !important;
+            color: #ff79c6 !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="reveal">
+        <div class="slides">
+
+            <!-- SLIDE 1 -->
+            <section data-transition="zoom" data-background-gradient="linear-gradient(to bottom right, #282a36, #191A21)">
+                <h2 class="gradient-text">Olist E-Commerce Analytics & ML</h2>
+                <h4>Satisfaction Prediction & Customer Segmentation</h4>
+                <p style="margin-top: 40px;"><small>Presenter: <strong>[Your Name]</strong></small></p>
+                <div class="badge">End-to-End Data Science Project</div>
+                <aside class="notes">Welcome the committee. Introduce my name and the project's goal: building an End-to-End system from Data to AI for E-Commerce.</aside>
+            </section>
+
+            <!-- SLIDE 2 -->
+            <section data-transition="slide">
+                <h3>Project Context <span class="highlight">(Olist)</span></h3>
+                <div class="box">
+                    <ul>
+                        <li>Olist is a major Brazilian E-commerce platform (Marketplace model).</li>
+                        <li>Connects buyers with thousands of small merchants.</li>
+                        <li><strong>Characteristic:</strong> No central warehousing, heavily dependent on the delivery capabilities of small merchants and partner carriers.</li>
+                    </ul>
+                </div>
+                <aside class="notes">Unlike Amazon with centralized hubs, Olist relies on individual sellers. Thus, logistics are highly complex and prone to errors.</aside>
+            </section>
+
+            <!-- SLIDE 3 -->
+            <section data-transition="slide">
+                <h3>The Business Problem <span class="danger">(Pain Point)</span></h3>
+                <div class="box" style="border-left-color: #ff5555;">
+                    <p>1-3 star reviews severely damage reputation. But once a customer leaves a review, it's <strong>too late</strong>.</p>
+                </div>
+                <ul>
+                    <li class="fragment fade-up">Customer Service (CS) is caught in a <strong>"Reactive"</strong> position.</li>
+                    <li class="fragment fade-up">Consequences: Decreased platform reputation, seller ranking drops, and compensation costs.</li>
+                </ul>
+                <aside class="notes">Most negative reviews stem from shipping. But when customers rate 1-star on the app, the event has concluded. CS can only handle the aftermath.</aside>
+            </section>
+
+            <!-- SLIDE 4 -->
+            <section data-transition="slide">
+                <h3>Project Objectives</h3>
+                <ol>
+                    <li class="fragment fade-right">
+                        <strong class="success">Model A (Predictive):</strong> Forecast dissatisfaction <strong>BEFORE</strong> the customer submits a review.
+                    </li>
+                    <li class="fragment fade-right">
+                        <strong class="highlight">Model B (Segmentation):</strong> Cluster customers using RFM for personalized Marketing campaigns.
+                    </li>
+                </ol>
+                <p class="fragment fade-up" style="margin-top:30px; font-style: italic;">👉 Shifting the business from "Reactive" to "Proactive".</p>
+                <aside class="notes">The project aims to transition the business model from Reactive to Proactive.</aside>
+            </section>
+
+            <!-- SLIDE 5 -->
+            <section data-transition="convex">
+                <span class="badge">Part 2: Data Engineering</span>
+                <h3>Data Overview & ERD</h3>
+                <ul>
+                    <li>Kaggle Dataset: ~100,000 orders, ~600,000 rows.</li>
+                    <li>9 highly relational data tables.</li>
+                    <li><strong>Center:</strong> Orders table, connecting to Items, Payments, Reviews, and Geo locations.</li>
+                </ul>
+                <aside class="notes">Analyze the schema: Orders at the center, branching out to Products, Payments, Reviews, and Geolocation.</aside>
+            </section>
+
+            <!-- SLIDE 6 -->
+            <section data-transition="slide">
+                <h3>System Architecture (End-to-End)</h3>
+                <div style="background: white; border-radius: 10px; padding: 15px; margin-top: 20px; font-size: 0.7em; color: black; display: flex; justify-content: space-around; font-weight: bold;">
+                    <div class="fragment fade-up">Raw CSV</div>
+                    <div class="fragment fade-up">➔ SQL Server (ETL)</div>
+                    <div class="fragment fade-up">➔ Python (ML)</div>
+                    <div class="fragment fade-up">➔ FastAPI</div>
+                    <div class="fragment fade-up">➔ Streamlit</div>
+                </div>
+                <aside class="notes">This project is not just a Notebook. Data is loaded into a proper DB, processed via SQL, trained with Python, and served as real software.</aside>
+            </section>
+
+            <!-- SLIDE 7 -->
+            <section data-transition="slide">
+                <h3>Data Cleaning (ETL with SQL)</h3>
+                <div class="box">
+                    <ul>
+                        <li><strong>Noise Reduction:</strong> Type casting, filtering abnormal nulls.</li>
+                        <li><strong>Deduplication:</strong> Handling repeated reviews.</li>
+                        <li>Creating Primary/Foreign Keys and `Cleaned_Views`.</li>
+                    </ul>
+                </div>
+                <aside class="notes">Why clean on SQL Server instead of Pandas? Because in a real enterprise, creating Cleaned_Views in a Data Warehouse allows other teams (BI, DA) to share clean data.</aside>
+            </section>
+
+            <!-- SLIDE 8 -->
+            <section data-transition="slide">
+                <h3>Why use Python to_sql?</h3>
+                <ul>
+                    <li>Technical choice for Data Ingestion: <code>pandas.to_sql()</code> instead of SQL's <code>BULK INSERT</code>.</li>
+                    <li class="fragment fade-up"><strong>Reason:</strong> Enhances reproducibility. <code>BULK INSERT</code> often faces file permission errors when switching machines.</li>
+                    <li class="fragment fade-up">👉 Trading a bit of performance for stability across all environments.</li>
+                </ul>
+                <aside class="notes">If we switch machines or servers, BULK INSERT often fails due to file permissions, while Pandas via ODBC runs stably everywhere.</aside>
+            </section>
+
+            <!-- SLIDE 9 -->
+            <section data-transition="concave">
+                <span class="badge">Part 3: EDA</span>
+                <h3>EDA: Review Score Distribution</h3>
+                <ul>
+                    <li>~75% of customers give 4-5 stars.</li>
+                    <li>Only <strong class="danger">~21%</strong> give 1-3 stars.</li>
+                </ul>
+                <div class="box fragment fade-up">
+                    👉 <strong>Imbalanced Data Problem</strong>. This is the biggest challenge for the ML model.
+                </div>
+                <aside class="notes">The key point here is Imbalanced Data. 75% of customers give 4-5 stars. If we aren't careful, the model will blindly guess everyone is satisfied.</aside>
+            </section>
+
+            <!-- SLIDE 10 -->
+            <section data-transition="slide">
+                <h3>EDA: Delivery vs. Satisfaction</h3>
+                <ul>
+                    <li class="fragment highlight-current-blue">Negative correlation (-0.33) between Delivery Days and Review Score.</li>
+                    <li class="fragment highlight-red">Especially, if an order is delivered late compared to the estimate (`delay_days` > 0), the 1-star rate spikes.</li>
+                </ul>
+                <aside class="notes">The longer the delivery, the lower the score. Especially, if an order is late, 1-star rates spike. This is the core business insight.</aside>
+            </section>
+
+            <!-- SLIDE 11 -->
+            <section data-transition="slide">
+                <h3>EDA: Geographic Distribution</h3>
+                <div class="box">
+                    <p>Sao Paulo concentrates the vast majority of purchases and sales.</p>
+                </div>
+                <ul>
+                    <li>High geographic disparity in Brazil.</li>
+                    <li>Inter-state deliveries face a very high risk of delays.</li>
+                </ul>
+                <aside class="notes">The geographic disparity makes inter-state deliveries highly susceptible to delays.</aside>
+            </section>
+
+            <!-- SLIDE 12 -->
+            <section data-transition="slide">
+                <h3>EDA: Freight Value and Price</h3>
+                <ul>
+                    <li>Larger/heavier orders incur higher shipping fees.</li>
+                    <li><strong>Insight:</strong> Sometimes customers buy cheap items but high shipping fees lead to high expectations and easy disappointment.</li>
+                </ul>
+                <aside class="notes">Heavy items cost more to ship. Cheap items with high shipping costs lead to outsized expectations and easy disappointment.</aside>
+            </section>
+
+            <!-- SLIDE 13 -->
+            <section data-transition="slide">
+                <h3>Key EDA Takeaways</h3>
+                <ol>
+                    <li>Delivery delay is the critical factor.</li>
+                    <li>Order complexity directly impacts logistics.</li>
+                    <li>The model must resolve the imbalanced data issue.</li>
+                </ol>
+                <aside class="notes">Transitioning from analysis to modeling. Logistics and order complexity are the two root causes of poor reviews.</aside>
+            </section>
+
+            <!-- SLIDE 14 -->
+            <section data-transition="zoom">
+                <span class="badge">Part 4: Feature Engineering</span>
+                <h3>Data Leakage <span class="danger">(A Fatal Mistake)</span></h3>
+                <div class="box" style="border-left-color: #ff5555;">
+                    Strictly DO NOT use the `review_comment_message` column.
+                </div>
+                <ul>
+                    <li class="fragment fade-up">Customers write reviews at the exact moment they rate.</li>
+                    <li class="fragment fade-up">When the model predicts (during delivery), this text data <strong>does not exist yet</strong>.</li>
+                </ul>
+                <aside class="notes">MUST EMPHASIZE THIS. Discarding text is a tough decision but mandatory for the model to survive in reality.</aside>
+            </section>
+
+            <!-- SLIDE 15 -->
+            <section data-transition="slide">
+                <h3>Feature Generation</h3>
+                <ul>
+                    <li>From basic date/time milestones, we engineered high-value features:</li>
+                    <ul>
+                        <li><code>delivery_delay_days</code> (Lateness)</li>
+                        <li><code>handover_days</code> (Warehouse processing time)</li>
+                        <li><code>estimate_buffer_days</code> (Time buffer)</li>
+                    </ul>
+                </ul>
+                <aside class="notes">It is these "Delays" that provide strong signals to the model, not the raw dates themselves.</aside>
+            </section>
+
+            <!-- SLIDE 16 -->
+            <section data-transition="slide">
+                <h3>The Core 16 Features</h3>
+                <p>Filtered out hundreds of noisy features, retaining 16 across 3 groups:</p>
+                <ol style="font-size: 0.8em;">
+                    <li><strong>Shipping:</strong> Logistics is the biggest cause.</li>
+                    <li><strong>Complexity:</strong> Item count, payment installments.</li>
+                    <li><strong>Product/Seller Info:</strong> Weight, category, state.</li>
+                </ol>
+                <aside class="notes">Why not use hundreds of features? Keeping only the 16 strongest features makes the model lightweight and inference blazing fast.</aside>
+            </section>
+
+            <!-- SLIDE 17 -->
+            <section data-transition="slide">
+                <h3>Preprocessing Pipeline</h3>
+                <div class="box">
+                    <p><code>SimpleImputer</code> ➔ <code>StandardScaler</code> / <code>OneHotEncoder</code></p>
+                </div>
+                <ul>
+                    <li>Packaged using scikit-learn's `ColumnTransformer`.</li>
+                    <li>Ensures we fit on Train and only transform on Test.</li>
+                </ul>
+                <aside class="notes">We must ensure we fit on the Train set and transform on Test/Inference to avoid Data Leakage from exposing distribution metrics (Mean/Std).</aside>
+            </section>
+
+            <!-- SLIDE 18 -->
+            <section data-transition="slide">
+                <span class="badge">Part 5: Model A</span>
+                <h3>Algorithm Selection</h3>
+                <ul>
+                    <li>Comparison: Logistic Regression vs Random Forest vs <strong class="success">XGBoost</strong>.</li>
+                    <li><strong>Resolving Imbalanced Data:</strong></li>
+                    <ul>
+                        <li>Using <code>class_weight='balanced'</code> or <code>scale_pos_weight</code> to heavily penalize misclassifications on the minority class.</li>
+                    </ul>
+                </ul>
+                <aside class="notes">Explain why Accuracy cannot be used. If it guesses "All satisfied", the model achieves 79% Accuracy but is utterly useless.</aside>
+            </section>
+
+            <!-- SLIDE 19 -->
+            <section data-transition="slide">
+                <h3>Why PR-AUC & F1?</h3>
+                <div class="box">
+                    <p>We prefer <strong>"catching falsely rather than missing"</strong> risky orders (prioritizing Recall).</p>
+                </div>
+                <ul>
+                    <li>PR-AUC (Precision-Recall Area Under Curve) is far more suitable than ROC-AUC when dealing with heavily imbalanced data.</li>
+                </ul>
+                <aside class="notes">PR-AUC is better suited for imbalanced data. It's better to accidentally call a happy customer than to miss an angry one.</aside>
+            </section>
+
+            <!-- SLIDE 20 -->
+            <section data-transition="slide">
+                <h3>Hyperparameter Tuning with Optuna</h3>
+                <ul>
+                    <li>Using <strong>Bayesian Optimization (TPE)</strong> instead of traditional GridSearch.</li>
+                    <li>Combined with 5-Folds Cross Validation to prevent Overfitting.</li>
+                    <li class="fragment fade-up">👉 Helps converge on the optimal hyperparameter set (learning_rate, max_depth) much faster.</li>
+                </ul>
+                <aside class="notes">Instead of blind GridSearch, Optuna uses Bayesian Optimization to learn from previous loops, finding parameters faster.</aside>
+            </section>
+
+            <!-- SLIDE 21 -->
+            <section data-transition="slide">
+                <h3>Model A Results</h3>
+                <ul>
+                    <li><strong>Best Algorithm:</strong> XGBoost excels due to its non-linear processing capabilities.</li>
+                    <li><strong>Performance:</strong> The model captures >70% of orders at risk of negative reviews.</li>
+                </ul>
+                <aside class="notes">XGBoost dominates due to its non-linear processing and tree-based decision flows.</aside>
+            </section>
+
+            <!-- SLIDE 22 -->
+            <section data-transition="slide">
+                <h3>Demystifying the "Black Box" (SHAP)</h3>
+                <div class="box" style="border-left-color: #50fa7b;">
+                    Machine learning models are often criticized as unexplainable "Black Boxes". SHAP opens the box.
+                </div>
+                <ul>
+                    <li>SHAP proves: As <code>delivery_delay_days</code> increases, the risk of a 1-star review skyrockets.</li>
+                </ul>
+                <aside class="notes">You use SHAP values to "open the box" and prove the rules to the Business team.</aside>
+            </section>
+
+            <!-- SLIDE 23 -->
+            <section data-transition="slide">
+                <h3>Threshold Tuning</h3>
+                <ul>
+                    <li>The default threshold is 0.5.</li>
+                    <li>Depending on business costs (CS budget), we can lower the threshold to 0.3 to increase Recall (catch more orders).</li>
+                    <li>The Trade-off between Precision and Recall.</li>
+                </ul>
+                <aside class="notes">To optimize costs for the CS team, you can shift the threshold down to 0.3 or up to 0.7 depending on the company's budget.</aside>
+            </section>
+
+            <!-- SLIDE 24 -->
+            <section data-transition="slide">
+                <h3>Secondary Experiment: Multiclass</h3>
+                <ul>
+                    <li>Attempted predicting specific 1,2,3,4,5 star ratings.</li>
+                    <li><strong>Result:</strong> F1-Macro was quite low due to data limitations.</li>
+                    <li>👉 Decided to use Binary Classification, which provides clearer Actionable Insights.</li>
+                </ul>
+                <aside class="notes">The difficulty of Multiclass. F1-Macro is often low. Returning to Binary Classification yields more practical actions.</aside>
+            </section>
+
+            <!-- SLIDE 25 -->
+            <section data-transition="convex">
+                <span class="badge">Part 6: Model B</span>
+                <h3>Customer Segmentation (RFM)</h3>
+                <div class="box">
+                    <ul>
+                        <li><strong>R</strong> (Recency - Days since last purchase)</li>
+                        <li><strong>F</strong> (Frequency - Number of orders)</li>
+                        <li><strong>M</strong> (Monetary - Total spend)</li>
+                    </ul>
+                </div>
+                <aside class="notes">Extracted from RFM_Aggregation. However, due to e-commerce characteristics, many customers buy once and leave, skewing the data heavily.</aside>
+            </section>
+
+            <!-- SLIDE 26 -->
+            <section data-transition="slide">
+                <h3>Handling Skewness (Log-Transform)</h3>
+                <ul>
+                    <li>E-commerce trait: Majority buy once (Frequency=1) -> Extremely Right-skewed data.</li>
+                    <li><strong>Solution:</strong> Applying <code>np.log1p()</code> to pull the distribution into a bell shape, removing noise from extreme Outliers.</li>
+                </ul>
+                <aside class="notes">If K-Means runs directly on raw data, it will only group based on massive outlier spenders.</aside>
+            </section>
+
+            <!-- SLIDE 27 -->
+            <section data-transition="slide">
+                <h3>K-Means & Choosing K</h3>
+                <ul>
+                    <li>Used Elbow Method and Silhouette Score.</li>
+                    <li>Elbow bends at K=3, 4.</li>
+                    <li>Maximum Silhouette Score at <strong>K=4</strong> (~0.49).</li>
+                    <li>👉 Decision: 4 Customer Clusters.</li>
+                </ul>
+                <aside class="notes">After trying K from 2 to 10, Elbow breaks at 3 and 4. Silhouette score supports K=4.</aside>
+            </section>
+
+            <!-- SLIDE 28 -->
+            <section data-transition="slide">
+                <h3>The 4 Customer Personas</h3>
+                <ul>
+                    <li><span class="success">Loyal / Repeat Customers</span></li>
+                    <li><span class="highlight">New / Active Customers</span></li>
+                    <li><span class="danger">High-Value but Churning (High risk)</span></li>
+                    <li><span class="warning">Low-Value Churning</span></li>
+                </ul>
+                <div class="box fragment fade-in">
+                    👉 Strategy: Send heavy discount vouchers to Group 3 to pull them back (Win-back).
+                </div>
+                <aside class="notes">The churning high-value group is a goldmine for Email Win-back campaigns (large promotions to reel them back).</aside>
+            </section>
+
+            <!-- SLIDE 29 -->
+            <section data-transition="zoom" data-background="#191A21">
+                <span class="badge" style="background:#ff79c6; color:black">Part 7: MLOps Deployment</span>
+                <h3 class="gradient-text">From Notebooks to Reality</h3>
+                <div class="box">
+                    <p>A good model sitting in a `.pkl` file is a "dead" model. The goal is to bring AI to end-users.</p>
+                </div>
+                <aside class="notes">Many Data Science projects die inside Jupyter Notebooks. The goal here is to deliver it to end-users.</aside>
+            </section>
+
+            <!-- SLIDE 30 -->
+            <section data-transition="slide" data-background="#191A21">
+                <h3 class="gradient-text">Packaging API with FastAPI</h3>
+                <ul>
+                    <li>Built a REST API (Endpoint: `/predict/dissatisfaction`).</li>
+                    <li>Accepts HTTP POST from the platform's Backend.</li>
+                    <li>Returns: % Probability of dissatisfaction and Risk Level (High/Medium/Low).</li>
+                </ul>
+                <aside class="notes">Wrote a FastAPI to receive JSON data of an order and return the probability of dissatisfaction along with a risk level.</aside>
+            </section>
+
+            <!-- SLIDE 31 -->
+            <section data-transition="slide" data-background="#191A21">
+                <h3 class="gradient-text">Customer Service UI (Streamlit)</h3>
+                <ul>
+                    <li>Built an internal Web App for CS staff.</li>
+                    <li>Just input shipment parameters -> Get Live Inference via API.</li>
+                    <li class="fragment fade-up">👉 Automates the urgency classification process.</li>
+                </ul>
+                <aside class="notes">Demonstration (if possible, open the app for a live demo). Explain how a CS agent inputs parameters and the app runs predictions.</aside>
+            </section>
+
+            <!-- SLIDE 32 -->
+            <section data-transition="slide">
+                <span class="badge">Part 8: Conclusion</span>
+                <h3>Project Summary</h3>
+                <ul>
+                    <li>Successfully established a standardized ETL pipeline.</li>
+                    <li>Developed a highly accurate ML prediction model for imbalanced data.</li>
+                    <li>Successfully deployed a complete API Server system.</li>
+                </ul>
+                <aside class="notes">Summarize the project's success in comprehensively solving the data lifecycle.</aside>
+            </section>
+
+            <!-- SLIDE 33 -->
+            <section data-transition="slide">
+                <h3>Business Value Impact</h3>
+                <div class="box">
+                    <h4 class="success">Proactive Intervention</h4>
+                    <p>Significantly reduced compensation costs and reputation damage through early prediction.</p>
+                </div>
+                <ul>
+                    <li>Increased Customer Retention Rate.</li>
+                    <li>Improved Marketing campaigns via RFM.</li>
+                </ul>
+                <aside class="notes">Increased retention rate, reduced compensation costs.</aside>
+            </section>
+
+            <!-- SLIDE 34 -->
+            <section data-transition="fade" data-background-gradient="linear-gradient(to top right, #282a36, #191A21)">
+                <h1 class="gradient-text">Q & A</h1>
+                <h3>Thank you for listening!</h3>
+                <div class="box" style="border-left-color: #8be9fd; margin-top: 30px;">
+                    <strong>Future Work:</strong>
+                    <ul>
+                        <li>Use Deep Learning (NLP) for historical Comment Sentiment Analysis.</li>
+                        <li>Develop a Recommendation System.</li>
+                        <li>Deploy system to Cloud (AWS/GCP/Docker).</li>
+                    </ul>
+                </div>
+                <aside class="notes">Opens up avenues for scaling. Send sincere thanks to the committee/instructors for listening.</aside>
+            </section>
+
+        </div>
+    </div>
+
+    <!-- Reveal.js Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.5.0/reveal.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/4.5.0/plugin/notes/notes.js"></script>
+    <script>
+        Reveal.initialize({
+            hash: true,
+            slideNumber: 'c/t', // Hiển thị số Slide 1/34
+            transition: 'slide',
+            backgroundTransition: 'zoom',
+            plugins: [ RevealNotes ]
+        });
+    </script>
+</body>
+</html>
