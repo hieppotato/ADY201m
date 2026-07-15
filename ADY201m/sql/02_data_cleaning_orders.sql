@@ -5,7 +5,7 @@
 --     olist_orders_dataset
     
 --Tạo VIEW Lọc Ra Những Đơn Hàng Đã Giao Thành Công
-ALTER VIEW Cleaned_Orders AS
+CREATE OR ALTER VIEW Cleaned_Orders AS
 
 SELECT
     order_id,

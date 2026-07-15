@@ -1,5 +1,5 @@
 -- Tạo VIEW Chứa Thông Tin Customers Đã Được Chuẩn Hóa
-ALTER VIEW Cleaned_Customers AS
+CREATE OR ALTER VIEW Cleaned_Customers AS
 SELECT 
     customer_id,
     customer_unique_id,

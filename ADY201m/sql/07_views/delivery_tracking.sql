@@ -1,4 +1,4 @@
-ALTER VIEW Delivery_Tracking AS
+CREATE OR ALTER VIEW Delivery_Tracking AS
 
 SELECT
     c.customer_state AS state,

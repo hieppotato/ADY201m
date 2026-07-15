@@ -1,4 +1,4 @@
-ALTER VIEW Revenue_Analysis AS
+CREATE OR ALTER VIEW Revenue_Analysis AS
 SELECT
     -- CỘT THÊM MỚI: Tách năm, quý, tháng đặt hàng
     YEAR(o.order_purchase_timestamp) AS [year],
