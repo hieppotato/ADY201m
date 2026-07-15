@@ -68,16 +68,21 @@ notebook **chỉ gọi hàm + hiển thị**, không viết logic trực tiếp.
 
 | Metric | Giá trị | Ngưỡng đặt ra |
 |---|---|---|
-| ROC-AUC | **0.713** | ≥ 0.70 ✅ |
-| F1 (lớp không hài lòng) | **0.457** | ≥ 0.45 ✅ |
-| PR-AUC | 0.506 | ~2.4× baseline (0.21) |
+| ROC-AUC | **0.719** | ≥ 0.70 ✅ |
+| F1 (lớp không hài lòng) | **0.465** | ≥ 0.45 ✅ |
+| PR-AUC | 0.523 | ~2.5× baseline (0.21) |
 
-- *5-class* review_score: F1-macro 0.308 — KHÔNG đạt 0.35, **trần thật của bài toán** do
-  imbalance nặng (5★=59%), đã chẩn đoán bằng learning curve (train≈test, không overfit).
+- *5-class* review_score: F1-macro 0.302 — KHÔNG đạt 0.35, **trần thật của bài toán** do
+  imbalance nặng (5★=59%); CV (0.303) ≈ test (0.302) → chọn hyperparam trung thực, nhưng
+  model cuối **overfit** (train 0.52 vs test 0.30) và trần test vẫn dưới 0.35.
 - *Diễn giải (SHAP):* rủi ro bị chi phối bởi **nhóm feature giao hàng** (`delivery_delay_days`,
   `delivery_days`) → đòn bẩy can thiệp được.
 - *Ngưỡng theo chi phí:* khi bỏ sót khách đắt gấp 5× cảnh báo nhầm → hạ ngưỡng, **recall
-  0.50 → 0.71**.
+  0.48 → 0.67**.
+- *Công bằng:* model **KHÔNG đều giữa các bang** — recall 0.35 (PR/SP) → 0.61 (PE). Bỏ sót
+  63% khách không hài lòng ở **SP (42% test set)**, cảnh báo thừa ~10 điểm % ở bang xa
+  (CE/GO/BA). Nguyên nhân: feature giao hàng tương quan mạnh với địa lý. Chi tiết +
+  hướng xử lý ở `reports/evaluation_report.md`.
 
 **Model B — phân cụm KMeans (K=4):**
 
@@ -92,9 +97,14 @@ notebook **chỉ gọi hàm + hiển thị**, không viết logic trực tiếp.
   `delivery_delay_days` dự kiến). Có thể chấm điểm rủi ro **trước khi giao xong** → team
   CSKH chủ động liên hệ / ưu tiên giao những đơn nguy cơ cao, giảm review tiêu cực thay
   vì xử lý sau khi đã mất điểm.
-- Ở ngưỡng tối ưu chi phí, model **bắt được ~71% đơn sẽ bị review xấu** để xử lý trước.
+- Ở ngưỡng tối ưu chi phí, model **bắt được ~67% đơn sẽ bị review xấu** để xử lý trước.
 - **Phân khúc khách hàng** → cá nhân hoá: win-back nhóm "giá trị cao đang nguội" (mất tốn
   nhất), loyalty cho nhóm trung thành, onboarding nhóm mới.
+
+> ⚠️ **Điều kiện dùng:** KHÔNG dùng model để phân bổ ngân sách CSKH theo vùng khi chưa xử lý
+> bias địa lý — model cảnh báo thừa ở bang xa và bỏ sót phần lớn khách SP, nên ngân sách sẽ
+> dồn về bang nhỏ và bỏ rơi thị trường lớn nhất. Dùng để xếp hạng rủi ro **trong cùng 1 bang**
+> thì an toàn. Xem "Kiểm tra công bằng" ở `reports/evaluation_report.md`.
 
 ## 6. MLOps — chạy demo dự đoán trực tiếp
 

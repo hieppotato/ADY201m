@@ -1,5 +1,6 @@
 """Đánh giá model trên test set + threshold tuning cho bài toán nhị phân."""
 import numpy as np
+import pandas as pd
 from sklearn.metrics import (accuracy_score, f1_score, roc_auc_score, classification_report,
                              precision_recall_curve, confusion_matrix, average_precision_score)
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
@@ -73,6 +74,33 @@ def operating_point(y_true, proba, threshold, cost_fn=None, cost_fp=None):
     if cost_fn is not None and cost_fp is not None:
         out['cost'] = cost_fn * fn + cost_fp * fp
     return out
+
+
+def slice_report(y_true, proba, groups, threshold, min_support=200):
+    """Recall/precision/PR-AUC của lớp "không hài lòng" TÁCH THEO NHÓM.
+
+    Hai công dụng: (1) **fairness** — model có bỏ sót khách ở nhóm này nhiều hơn
+    nhóm khác không (vd `customer_state`: bang xa → giao lâu → có thể bị cảnh báo
+    rủi ro nhiều hơn mức đáng có); (2) **error analysis** — nhóm nào model sai
+    nhiều nhất (slice theo `product_category`, bucket `delivery_days`...).
+
+    Nhóm có < `min_support` mẫu bị BỎ: recall trên vài chục mẫu là nhiễu, đọc vào
+    dễ kết luận sai. Nhóm chỉ có 1 lớp cũng bỏ (PR-AUC không định nghĩa được).
+
+    Trả DataFrame [group, n, positive_rate, recall, precision, pr_auc] sort recall
+    TĂNG dần → nhóm bị phục vụ tệ nhất nằm đầu bảng.
+    """
+    df = pd.DataFrame({'group': np.asarray(groups), 'y': np.asarray(y_true),
+                       'p': np.asarray(proba)})
+    rows = []
+    for g, sub in df.groupby('group'):
+        if len(sub) < min_support or sub['y'].nunique() < 2:
+            continue
+        op = operating_point(sub['y'].values, sub['p'].values, threshold)
+        rows.append({'group': g, 'n': len(sub), 'positive_rate': sub['y'].mean(),
+                     'recall': op['recall'], 'precision': op['precision'],
+                     'pr_auc': average_precision_score(sub['y'], sub['p'])})
+    return pd.DataFrame(rows).sort_values('recall').reset_index(drop=True)
 
 
 def evaluate_binary(pipeline, Xb_test, yb_test, threshold):
