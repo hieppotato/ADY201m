@@ -57,6 +57,9 @@ Tạo thêm trong Python (không phải SQL — feature dạng tỷ lệ/boolean
    - RandomForest: `n_estimators` [50,300], `max_depth` [3,20], `min_samples_leaf` [1,20]
    - XGBoost: `n_estimators` [50,300], `max_depth` [3,10], `learning_rate` [0.01,0.3] (log), `subsample` [0.5,1.0], `colsample_bytree` [0.5,1.0]
    - LogisticRegression: `C` [1e-3,1e2] (log), `penalty` ∈ {l1,l2}, `solver='saga'`
+     - *Lệch khi cài đặt: code dùng `solver='lbfgs'`/l2 (`src/train_model.py:72-73`) vì
+       saga hội tụ rất chậm/không hội tụ trên feature set đã enrich (~150 cột sau OneHot).
+       Đánh đổi: bỏ nhánh sparsity l1. LogReg chỉ là baseline (RF/XGBoost luôn thắng).*
 5. **Selection:** algorithm có best-trial CV F1-macro cao nhất thắng. Refit pipeline tốt nhất của nó trên toàn bộ train 80%. Đánh giá cuối cùng, duy nhất một lần, trên test set 20% chưa đụng tới: Accuracy, F1-macro, AUC-OvR (macro, qua `predict_proba`).
 6. **Acceptance criterion (từ report):** F1-macro > 0.35 trên test set. Nếu không đạt sau khi tuning, phải báo cáo trung thực trong `reports/evaluation_report.md` kèm gợi ý bước tiếp theo — không che giấu.
 

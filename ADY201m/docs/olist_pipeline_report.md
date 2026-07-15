@@ -53,7 +53,7 @@ Hai bài toán nghiệp vụ được giải quyết:
                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │  TẦNG SẢN PHẨM — Python                                          │
-│   serve/      : FastAPI REST API + Streamlit demo (MLOps)        │
+│   server/      : FastAPI REST API + Streamlit demo (MLOps)        │
 │   dashboard/  : Streamlit multi-page (Overview, Map, Payments)   │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -102,7 +102,7 @@ ADY201m/
 │   ├── db.py                      # SQLAlchemy engine (Windows Auth)
 │   ├── clean.py                   # chạy toàn bộ SQL cleaning bằng 1 lệnh
 │   ├── extract.py                 # query VIEW → DataFrame
-│   ├── features.py                # preprocessing + engineer_features (28 đặc trưng)
+│   ├── features.py                # preprocessing + engineer_features (22 đặc trưng)
 │   ├── train_model.py             # train + tuning (Optuna + CV)
 │   ├── evaluate.py                # metrics, threshold theo chi phí
 │   ├── segment.py                 # KMeans / RFM (Model B)
@@ -128,7 +128,7 @@ ADY201m/
 │   ├── kmeans_model.pkl              # Model B (RFM thô)
 │   └── kmeans_log_model.pkl          # Model B (log-transform, dùng cho API)
 │
-├── serve/                     # TẦNG SẢN PHẨM — MLOps
+├── server/                     # TẦNG SẢN PHẨM — MLOps
 │   ├── api.py                     # FastAPI REST API (4 endpoint)
 │   └── streamlit_demo.py          # form demo dự đoán trực tiếp
 │
@@ -193,7 +193,7 @@ Mỗi module làm đúng một việc (Single Responsibility). Notebook / dashbo
 | `db.py` | Engine SQLAlchemy (DB `ADY201m_Project_AI2012`, Windows Auth, ODBC Driver 17), `get_engine()` cache 1 lần; helper `load_table` / `load_view` / `run_query`. |
 | `clean.py` | Chạy toàn bộ SQL cleaning `00`→`08` bằng 1 lệnh. |
 | `extract.py` | Query VIEW → DataFrame (tách tầng data access). |
-| `features.py` | Preprocessing (ColumnTransformer: impute+scale numeric, one-hot categorical) + `engineer_features` tạo 28 đặc trưng, xử lý imbalance. |
+| `features.py` | Preprocessing (ColumnTransformer: impute+scale numeric, one-hot categorical) + `engineer_features` tạo 22 đặc trưng, xử lý imbalance. |
 | `train_model.py` | Train + dò tham số (Optuna TPE + StratifiedKFold CV). |
 | `evaluate.py` | Metrics, confusion matrix, chọn ngưỡng theo chi phí. |
 | `segment.py` | Model B — KMeans trên RFM. |
@@ -224,9 +224,9 @@ Notebook chỉ chứa: import, gọi hàm `src/`, vẽ chart, in kết quả —
 > Bài toán 5-class chạm trần (F1-macro 0.304) nên được **reframe** sang nhị phân làm
 > deliverable chính (đạt mốc). Chi tiết số liệu: [`evaluation_report.md`](../reports/evaluation_report.md).
 
-### 5.5. Tầng sản phẩm — `serve/` & `dashboard/`
+### 5.5. Tầng sản phẩm — `server/` & `dashboard/`
 
-**`serve/` — MLOps (FastAPI):** đóng gói model thành REST API; tái dùng
+**`server/` — MLOps (FastAPI):** đóng gói model thành REST API; tái dùng
 `src.features` + `src.predict`, không viết lại logic. 4 endpoint:
 
 | Endpoint | Chức năng |
@@ -268,7 +268,7 @@ table/view có cache, `charts.py` vẽ chart).
 | Train/test split, scale, one-hot | — | ✅ `features.py` |
 | Tuning + train model | — | ✅ `train_model.py`, `segment.py` |
 | Đánh giá, chẩn đoán, SHAP | — | ✅ `evaluate.py`, `diagnostics.py`, `interpret.py` |
-| Dự đoán trực tiếp | — | ✅ `predict.py`, `serve/api.py` |
+| Dự đoán trực tiếp | — | ✅ `predict.py`, `server/api.py` |
 | Trực quan hóa / dashboard | — | ✅ notebooks + `dashboard/` |
 
 **Quy tắc phán xét nhanh:** logic viết được bằng SQL thuần → để SQL (dễ audit, dễ debug);
@@ -284,7 +284,7 @@ cần numpy/sklearn/xgboost → Python; lưỡng lự → SQL.
 3. notebook 00_import_dataset      → nạp 9 CSV vào SQL Server
 4. python -m src.clean            → chạy SQL 00→08 (clean + views + features)
 5. notebook 04, 05, 08            → train, sinh models/*.pkl
-6. uvicorn serve.api:app --reload → bật REST API (http://127.0.0.1:8000/docs)
+6. uvicorn server.api:app --reload → bật REST API (http://127.0.0.1:8000/docs)
 7. cd dashboard && streamlit run app.py  → bật dashboard
 ```
 

@@ -49,14 +49,15 @@ CSV → SQL Server (clean + view) → src/ (extract/features/train/segment) → 
   dòng hỏng, khử trùng lặp review, tạo PK/FK + `Cleaned_*` view. Tái lập 1 lệnh:
   `python -m src.clean`.
 - **EDA & Visualization:** `notebooks/01–03` + dashboard Streamlit (`dashboard/`).
-- **Feature Engineering:** `sql/08_model_features.sql` (28 feature leak-free) +
-  `src/features.py` (feature tỷ lệ/boolean + preprocessor).
+- **Feature Engineering:** `sql/08_model_features.sql` (feature leak-free) +
+  `src/features.py` (feature tỷ lệ/boolean + preprocessor; model dùng **22 cột** đã
+  tỉa theo permutation importance).
 - **Model A — Review Score** (`src/train_model.py`, notebook 04): 3 thuật toán
   (RandomForest / XGBoost / LogisticRegression) × Optuna tuning, 2 biến thể: 5-class
   review_score và **nhị phân "không hài lòng" (deliverable chính)**.
 - **Model B — Customer Segmentation** (`src/segment.py`, notebook 05/08): **KMeans** trên
   RFM, Elbow + silhouette chọn K=4, có bản cải thiện log-transform.
-- **MLOps:** `serve/api.py` (FastAPI) + `serve/streamlit_demo.py` (demo predict).
+- **MLOps:** `server/api.py` (FastAPI) + `server/streamlit_demo.py` (demo predict).
 
 **Code structure chuyên nghiệp:** mọi logic ML nằm ở `src/` (mỗi file 1 trách nhiệm);
 notebook **chỉ gọi hàm + hiển thị**, không viết logic trực tiếp.
@@ -67,16 +68,16 @@ notebook **chỉ gọi hàm + hiển thị**, không viết logic trực tiếp.
 
 | Metric | Giá trị | Ngưỡng đặt ra |
 |---|---|---|
-| ROC-AUC | **0.724** | ≥ 0.70 ✅ |
-| F1 (lớp không hài lòng) | **0.475** | ≥ 0.45 ✅ |
-| PR-AUC | 0.526 | ~2.5× baseline (0.21) |
+| ROC-AUC | **0.713** | ≥ 0.70 ✅ |
+| F1 (lớp không hài lòng) | **0.457** | ≥ 0.45 ✅ |
+| PR-AUC | 0.506 | ~2.4× baseline (0.21) |
 
-- *5-class* review_score: F1-macro 0.304 — KHÔNG đạt 0.35, **trần thật của bài toán** do
+- *5-class* review_score: F1-macro 0.308 — KHÔNG đạt 0.35, **trần thật của bài toán** do
   imbalance nặng (5★=59%), đã chẩn đoán bằng learning curve (train≈test, không overfit).
 - *Diễn giải (SHAP):* rủi ro bị chi phối bởi **nhóm feature giao hàng** (`delivery_delay_days`,
   `delivery_days`) → đòn bẩy can thiệp được.
 - *Ngưỡng theo chi phí:* khi bỏ sót khách đắt gấp 5× cảnh báo nhầm → hạ ngưỡng, **recall
-  0.51 → 0.71**.
+  0.50 → 0.71**.
 
 **Model B — phân cụm KMeans (K=4):**
 
@@ -100,9 +101,9 @@ notebook **chỉ gọi hàm + hiển thị**, không viết logic trực tiếp.
 ```bash
 # 1. Sinh model (chạy notebook 04 + 08 → models/*.pkl)
 # 2. Bật API
-uvicorn serve.api:app --reload          # http://127.0.0.1:8000/docs
+uvicorn server.api:app --reload          # http://127.0.0.1:8000/docs
 # 3. Bật demo Streamlit (terminal khác)
-streamlit run serve/streamlit_demo.py
+streamlit run server/streamlit_demo.py
 ```
 
 API endpoints: `GET /health` · `POST /predict/dissatisfaction` (đơn → P(review xấu) +
@@ -118,7 +119,7 @@ src/                clean · db · extract · features · train_model · evaluat
                     segment · predict · diagnostics · interpret   (logic dùng chung)
 notebooks/          00 setup (import/connect) · 01–03 EDA · 04 Model A · 05/08 Model B ·
                     06 overfit/underfit · 07 SHAP+threshold
-serve/              api.py (FastAPI) · streamlit_demo.py (demo predict)
+server/              api.py (FastAPI) · streamlit_demo.py (demo predict)
 dashboard/          Streamlit EDA app (app.py, pages/, utils/)
 models/             *.pkl (build artifact — không commit, chạy notebook để sinh)
 reports/            audit_report.txt · evaluation_report.md

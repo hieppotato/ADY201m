@@ -29,20 +29,54 @@ chưa tồn tại. Mọi feature dùng đều known-at-prediction-time.
   (lệch nặng về 5★). Gộp nhị phân: "không hài lòng" (1-3★) = **21.1%**.
 - Split 80/20 stratified, `random_state=42` → train 76,596 / test 19,150.
 
-Feature (28 cột sau feature engineering, KHÔNG có review text):
+Feature (22 cột — đã tỉa theo permutation importance, KHÔNG có review text):
 
-- **Logistics/thời gian:** `delivery_days, delivery_delay_days, delivered_late,
-  approval_hours, handover_days, estimated_delivery_days, estimate_buffer_days`
+- **Logistics/thời gian:** `delivery_days, delivery_delay_days, approval_hours,
+  handover_days, estimated_delivery_days`
 - **Giá/thanh toán:** `price, freight_value, freight_ratio, price_per_item,
-  total_payment_value, payment_to_price_ratio, payment_count, payment_installments,
-  has_voucher, payment_type`
+  payment_installments, payment_type`
 - **Sản phẩm:** `item_count, seller_count, avg_photos_qty, avg_description_length,
   avg_product_weight_g, avg_product_volume_cm3, product_category`
 - **Khác:** `customer_state, seller_state, same_state, order_month`
 
-So với phiên bản đầu (13 feature), đã enrich thêm timestamp đơn hàng, thuộc tính
-sản phẩm và tổng thanh toán. Numeric branch có `SimpleImputer(median)` (vài feature
-mới có NULL < 1.4%).
+So với phiên bản đầu (13 feature), đã enrich thêm timestamp đơn hàng và thuộc tính
+sản phẩm. Numeric branch có `SimpleImputer(median)` (vài feature mới có NULL < 1.4%).
+
+**Tỉa feature (2026-07-14).** Sau khi enrich lên 28 cột, rà lại bằng **permutation
+importance** trên model A2 và bỏ **6 cột trùng lặp/không đóng góp** → còn **22 cột**:
+`delivered_late` (perm-imp ≈ 0, chỉ là bản nhị phân thô của `delivery_delay_days`),
+`estimate_buffer_days` / `payment_to_price_ratio` / `total_payment_value` (trùng |r|≈1
+với `delivery_delay_days` / `freight_ratio` / `price`), `payment_count` (perm-imp âm),
+`has_voucher` (~0). CV PR-AUC **không đổi** (0.5112 → 0.5107, trong nhiễu) → đây là
+housekeeping (gọn hơn + SHAP sạch hơn), không phải đòn bẩy accuracy. Chọn theo tương
+quan Pearson đã bị loại trừ: giữ chỉ cột |r| mạnh làm PR-AUC tụt còn ~0.45 vì bỏ nhầm
+`item_count` (perm-imp #2) + toàn bộ categorical. *Các metric A1/A2/cost/SHAP bên dưới
+là từ lần chạy lại notebook 04+07 trên 22 cột (2026-07-14); riêng mục chẩn đoán overfit
+vẫn từ lần 28 cột — kết luận không đổi, chỉ số cụ thể lệch nhẹ.*
+
+**Khung quyết định hậu-tương-quan (bỏ / giữ / giảm chiều).** (1) **Bỏ** khi 2+ feature
+|r|≈0.9–1.0 (trùng thông tin) — giữ 1, vì đa cộng tuyến làm hệ số tuyến tính bất ổn +
+chia loãng SHAP. (2) **Giữ** khi |r| với target thấp nhưng importance cao (tín hiệu phi
+tuyến — vd `item_count`) — *không bao giờ bỏ chỉ vì |r| thấp*; với model **cây**, cặp
+tương quan vừa (0.8–0.9) cũng giữ được vì cây miễn nhiễm đa cộng tuyến. (3) **Giảm chiều
+(PCA)** chỉ khi *nhiều* feature tương quan chằng chịt + dùng model tuyến tính/khoảng cách,
+chấp nhận mất diễn giải — dự án này **không** dùng (chỉ 22 cột, model cây, ưu tiên SHAP
+theo feature gốc). Bảng chi tiết + ví dụ ở `notebooks/01_EDA.ipynb` (cell sau heatmap).
+
+### Phạm vi áp dụng & giới hạn (công bố rõ)
+
+`Model_Features` INNER JOIN `Cleaned_Orders` (chỉ đơn **delivered**) + `Cleaned_Order_Reviews`
+(chỉ đơn **có review**), nên cần nói thẳng 3 giới hạn — không phải leakage, nhưng interviewer sẽ hỏi:
+
+1. **Thời điểm dự đoán là SAU khi giao, không phải từ lúc đặt.** Feature mạnh nhất
+   (`delivery_days`, `delivery_delay_days`) chỉ biết *sau* khi giao xong. Vậy "dự báo TRƯỚC
+   khi khách review" = **cửa sổ hẹp giữa lúc giao xong và lúc khách viết review**, chứ không
+   phải cảnh báo sớm từ lúc đặt hàng.
+2. **Đơn hủy / không giao bị loại** khỏi cả train lẫn phạm vi dự đoán — mà đây lại là nhóm
+   nhiều khả năng bất mãn nhất. Muốn cảnh báo sớm thật thì cần model riêng chỉ dùng feature
+   known-at-order-time (`estimated_delivery_days`, giá, seller, category…), bỏ `delivery_days`.
+3. **Selection bias nhẹ:** chỉ train trên đơn có review (~99% đơn có review nên tác động nhỏ,
+   nhưng vẫn nêu ra).
 
 ## Tuning (Optuna, TPE seed=42, 30 trials/model, 5-fold StratifiedKFold)
 
@@ -59,24 +93,25 @@ Scoring tuning = F1-macro.
 
 | Model | CV F1-macro |
 |---|---|
-| **RandomForest** | **0.3032** |
-| XGBoost | 0.3023 |
-| LogisticRegression | 0.2979 |
+| **XGBoost** | **0.3031** |
+| RandomForest | 0.3002 |
+| LogisticRegression | 0.2784 |
 
-**Model chọn: RandomForest.** Kết quả test:
+**Model chọn: XGBoost.** Kết quả test:
 
 | Metric | Giá trị |
 |---|---|
-| Accuracy | 0.522 |
-| F1-macro | 0.304 |
-| AUC-OvR (macro) | 0.622 |
+| Accuracy | 0.477 |
+| F1-macro | 0.308 |
+| AUC-OvR (macro) | 0.627 |
 
-Per-class F1: 1★=0.44 · 2★=0.07 · 3★=0.11 · 4★=0.20 · 5★=0.70
+Per-class F1: 1★=0.45 · 2★=0.05 · 3★=0.14 · 4★=0.25 · 5★=0.65
 
-**Acceptance (F1-macro > 0.35): KHÔNG ĐẠT (0.304).** Enrich feature đẩy Accuracy từ
-0.465 → 0.522 nhưng F1-macro gần như không đổi: macro-average coi 5 lớp ngang nhau,
-mà 2★/3★ quá hiếm và feature giao dịch không bắt được nguyên nhân thật của điểm
-trung bình. CV ≈ test → là trần của bài toán 5-class, không phải lỗi tuning.
+**Acceptance (F1-macro > 0.35): KHÔNG ĐẠT (0.308).** F1-macro gần như không đổi giữa các
+cấu hình feature/model: macro-average coi 5 lớp ngang nhau, mà 2★/3★ quá hiếm và feature
+giao dịch không bắt được nguyên nhân thật của điểm trung bình. CV ≈ test → là trần của
+bài toán 5-class, không phải lỗi tuning. (RandomForest và XGBoost chênh < 0.005 CV
+F1-macro nên model thắng có thể đổi giữa các lần chạy; cả hai đều dưới trần.)
 
 ---
 
@@ -84,33 +119,33 @@ trung bình. CV ≈ test → là trần của bài toán 5-class, không phải 
 
 Target: `negative = review_score ≤ 3`. Scoring tuning = PR-AUC (`average_precision`,
 phù hợp dữ liệu lệch). Threshold quyết định chọn bằng cách tối đa F1 trên out-of-fold
-proba của train (≈ 0.523), không đụng test set.
+proba của train (≈ 0.518), không đụng test set.
 
 | Model | CV PR-AUC |
 |---|---|
-| **XGBoost** | **0.5101** |
-| RandomForest | 0.5064 |
-| LogisticRegression | 0.4838 |
+| **XGBoost** | **0.5150** |
+| RandomForest | 0.5126 |
+| LogisticRegression | 0.4718 |
 
 **Model chọn: XGBoost.** Kết quả test:
 
 | Metric | Giá trị | Ngưỡng | Kết quả |
 |---|---|---|---|
-| ROC-AUC | **0.724** | ≥ 0.70 | ✅ ĐẠT |
-| F1 (lớp "không hài lòng") | **0.475** | ≥ 0.45 | ✅ ĐẠT |
-| PR-AUC | 0.526 | baseline ≈ 0.21 | ~2.5× baseline |
-| Accuracy | 0.77 | — | — |
+| ROC-AUC | **0.713** | ≥ 0.70 | ✅ ĐẠT |
+| F1 (lớp "không hài lòng") | **0.457** | ≥ 0.45 | ✅ ĐẠT |
+| PR-AUC | 0.506 | baseline ≈ 0.21 | ~2.4× baseline |
+| Accuracy | 0.76 | — | — |
 
 ```
                        precision    recall  f1-score   support
-      hài lòng (4-5★)       0.86      0.85      0.85     15117
-không hài lòng (1-3★)       0.46      0.49      0.48      4033
-             accuracy                           0.77     19150
-            macro avg       0.66      0.67      0.66     19150
+      hài lòng (4-5★)       0.86      0.84      0.85     15117
+không hài lòng (1-3★)       0.44      0.47      0.46      4033
+             accuracy                           0.76     19150
+            macro avg       0.65      0.66      0.65     19150
 ```
 
-Confusion matrix `[[TN FP],[FN TP]]`: `[[12778, 2339], [2046, 1987]]` — bắt được
-1,987/4,033 ≈ 49% đơn sẽ bị review thấp tại threshold tối đa F1. Hạ threshold sẽ
+Confusion matrix `[[TN FP],[FN TP]]`: `[[12741, 2376], [2135, 1898]]` — bắt được
+1,898/4,033 ≈ 47% đơn sẽ bị review thấp tại threshold tối đa F1. Hạ threshold sẽ
 tăng recall (bắt nhiều đơn rủi ro hơn, đổi lại nhiều cảnh báo nhầm) tùy mục tiêu.
 
 **Vì sao A2 đạt còn A1 không:** gộp về 2 lớp loại bỏ vấn đề phân biệt 2★/3★/4★
@@ -126,6 +161,14 @@ Học **không giám sát** trên RFM gốc (view `RFM_Aggregation`): `recency_d
 frequency, monetary_total` cho **93,350 khách** (1 dòng/`customer_unique_id`). Pipeline
 = `StandardScaler` → `KMeans(random_state=42, n_init=10)`. Mục tiêu: phân nhóm khách
 quan do data quyết định, bổ sung cho phân khúc rule-based (NTILE) của Phase 3.
+
+> **Rule-based (NTILE) vs KMeans — "phân khúc có đúng không?"** Phân khúc NTILE ở Phase 3
+> là **luật chia phân vị theo (R,F)** (business heuristic để gắn nhãn/hành động), *không*
+> phải cụm compact — nên trên scatter Recency×Monetary trông "lẫn" (M không nằm trong luật;
+> thêm ~97% khách Olist mua 1 lần → F yếu). Định lượng: silhouette rule-based ≈ **−0.05**.
+> Phân khúc **đáng tin về thống kê** chính là **KMeans** ở đây: silhouette **0.49**, DB 0.68,
+> K=4 xác nhận bằng Elbow + validate — cao hơn hẳn. Xem phân tích trực quan ở `notebooks/01_EDA.ipynb`
+> (Chart 6a R-score×F-score tách rõ vs 6b R×M "lẫn").
 
 **Chọn K bằng Elbow method** (inertia theo K=2..10):
 
@@ -192,24 +235,30 @@ Overfit/underfit chỉ áp dụng cho **học có giám sát** (Model A). Logic 
 `src/diagnostics.py`, orchestrate ở `notebooks/06_overfit_underfit_check.ipynb`,
 dùng đúng train/test split của notebook 04.
 
+> *✅ Số mục này từ lần chạy lại **04→06→07 cùng lượt trên 22 cột**, split **ổn định** nhờ
+> `load_features()` đã có `ORDER BY order_id`. (Trước đây thiếu ORDER BY → split lệch làm
+> "test" lẫn train, số bị thổi phồng **che mất overfit** — nay khắc phục, số dưới đây HỢP LỆ.)*
+
 **1. Train-vs-test gap** (cùng tập train/test 76,596 / 19,150):
 
 | Bài toán (metric) | train | test | gap | Kết luận |
 |---|---|---|---|---|
-| 5-class F1-macro (RandomForest) | 0.317 | 0.318 | ~0 | **Không overfit**; cả hai thấp & dưới 0.35 → high bias (chạm trần imbalance), không phải variance |
-| Nhị phân ROC-AUC (XGBoost) | 0.758 | 0.763 | ~0 | **Tổng quát hoá tốt** — train ≈ test |
+| 5-class F1-macro (XGBoost) | 0.508 | 0.331 | 0.177 (35%) | **OVERFIT** — model nhớ train (0.51) hơn hẳn test (0.33) |
+| Nhị phân ROC-AUC (XGBoost) | 0.761 | 0.713 | 0.049 (6%) | **Tổng quát hoá tốt** — gap nhỏ, train ≈ test |
 
-Gap ≈ 0 ở cả hai → loại trừ overfitting. 5-class thấp là do **trần của bài toán**
-(2★/3★ quá hiếm, feature giao dịch không bắt được nguyên nhân điểm trung bình),
-đúng với kết luận A1 ở trên — không khắc phục được bằng tune thêm.
+**Deliverable A2 (nhị phân) tổng quát tốt** (gap 6% — không overfit). Còn **5-class XGBoost
+overfit rõ** (train 0.51 vs test 0.33): split ổn định **lộ ra** điều mà bản split-lệch trước
+che mất (bản cũ tưởng train≈test≈0.35). Lưu ý: CV out-of-fold (0.303) ≈ test (0.33) → **chọn
+hyperparam bằng CV vẫn trung thực** (không lạc quan hoá), nhưng model cuối có **variance cao**.
+Vì test ceiling ~0.33 vẫn **dưới 0.35**, 5-class không đạt acceptance dù regularize thêm — và
+đây là bài toán phụ; A2 mới là deliverable (đạt + tổng quát tốt).
 
 **2. Learning curve** (train vs CV theo kích thước tập huấn luyện, mẫu 20k):
 
-- 5-class: train 0.372 / CV 0.304 ở cuối (gap 0.068) — hai đường đều bão hoà ở mức
-  thấp → giới hạn bởi **bias**, thêm dữ liệu không cải thiện nhiều.
-- Nhị phân: train 0.869 / CV 0.691 ở mẫu 15k còn cách nhau, nhưng ở **toàn bộ 76k**
-  (bảng gap trên) train≈test≈0.76 → hai đường **hội tụ khi đủ dữ liệu**, không overfit
-  ở quy mô thật.
+- 5-class: **bỏ qua** — model thắng là XGBoost, `learning_curve_data` chỉ hỗ trợ model
+  nhãn-thẳng (RF/LogReg); XGBoost 5-class cần nhãn 0-index + sample_weight. Dùng gap-report ở trên.
+- Nhị phân: train cuối **0.856** / CV cuối **0.712** (gap 0.144) — CV bão hoà quanh 0.71 ≈ test
+  ROC-AUC (bảng gap) → **hội tụ, tổng quát ổn định** ở quy mô thật.
 
 **Kỹ thuật đã dùng để chống overfit/underfit:**
 
@@ -222,24 +271,47 @@ Gap ≈ 0 ở cả hai → loại trừ overfitting. 5-class thấp là do **tr�
   (`class_weight`/`scale_pos_weight` để không "lười" đoán lớp đa số), và reframe
   5-class → nhị phân khi 5-class chạm trần.
 
+## Temporal validation (time-based split) — công bố trung thực
+
+Random split để model "thấy" cả giai đoạn tương lai trong train → **lạc quan** cho vận hành.
+Kiểm tra bằng **time-based split**: 80% đơn SỚM nhất (2016-10 → 2018-05) làm train, 20% đơn
+MUỘN nhất (2018-05 → 2018-08) làm test (cùng model A2 XGBoost, cùng 22 cột; logic ở
+`notebooks/06_overfit_underfit_check.ipynb`).
+
+| Split | ROC-AUC | PR-AUC | F1@0.5 |
+|---|---|---|---|
+| Random (dùng để chọn model) | 0.721 | 0.524 | 0.467 |
+| **Temporal (forward — sát vận hành)** | **0.670** | **0.367** | **0.356** |
+| Δ (temporal − random) | −0.051 | −0.157 | −0.111 |
+
+**Đọc kết quả:** dưới split theo thời gian model **suy giảm rõ** (ROC 0.72→0.67, PR-AUC
+0.52→0.37) do **dịch chuyển phân phối theo thời gian** (mùa vụ + cơ cấu seller/logistics đổi
+giữa 2016–2018). → Con số random-split là **lạc quan** cho deploy; ước lượng "forward" trung
+thực hơn là **~0.67 ROC-AUC**. Model vẫn trên baseline (0.5) và dùng được để xếp hạng rủi ro,
+nhưng đưa vào production phải (a) báo cáo theo temporal, (b) **retrain định kỳ** chống drift.
+Đây là giới hạn cần nói thẳng thay vì chỉ khoe số random.
+
 ## Cải thiện Model A: diễn giải (SHAP) + ngưỡng theo chi phí
 
 Hai cải thiện **vận hành** cho model nhị phân (logic ở `src/evaluate.py` + `src/interpret.py`,
 orchestrate ở `notebooks/07_model_a_interpretability.ipynb`). Không nhằm tăng AUC (model đã
 tổng quát tốt — xem chẩn đoán trên) mà tăng tính **dùng được** và **diễn giải**.
 
-**1. Ngưỡng theo chi phí kinh doanh.** Ngưỡng F1-max (~0.52) cân bằng precision/recall, nhưng
+> *✅ Bảng chi phí đo trên test của split **ổn định** (đã chạy lại 04→06→07 cùng lượt sau khi
+> fix `ORDER BY`) → số hợp lệ. Xếp hạng SHAP không phụ thuộc split.*
+
+**1. Ngưỡng theo chi phí kinh doanh.** Ngưỡng F1-max (~0.51) cân bằng precision/recall, nhưng
 nếu bỏ sót 1 khách không hài lòng (FN) đắt hơn 1 cảnh báo nhầm (FP), nên hạ ngưỡng. Chọn ngưỡng
 tối thiểu kỳ vọng chi phí trên OOF train, đánh giá trên test:
 
 | Tiêu chí | Ngưỡng | Recall | Precision | FN | FP | Chi phí (5·FN+FP) |
 |---|---|---|---|---|---|---|
-| default 0.5 | 0.500 | 0.543 | 0.454 | 1,844 | 2,637 | 11,857 |
-| F1-max | 0.517 | 0.513 | 0.476 | 1,966 | 2,274 | 12,104 |
-| cost FN:FP = 5:1 | 0.420 | **0.711** | 0.347 | **1,166** | 5,402 | **11,232** |
+| default 0.5 | 0.500 | 0.524 | 0.447 | 1,921 | 2,610 | 12,215 |
+| F1-max | 0.513 | 0.505 | 0.466 | 1,997 | 2,332 | 12,317 |
+| cost FN:FP = 5:1 | 0.425 | **0.677** | 0.350 | **1,304** | 5,079 | **11,599** |
 
-Khi FN đắt gấp 5 lần FP, ngưỡng tối ưu hạ xuống 0.42 → recall tăng 0.51 → **0.71** (bắt thêm
-~800 đơn rủi ro, giảm FN) với tổng chi phí thấp nhất. Đây là **tham số vận hành**: chọn tỷ lệ
+Khi FN đắt gấp 5 lần FP, ngưỡng tối ưu hạ xuống 0.42 → recall tăng từ ~0.50 → **0.68** (bắt thêm
+~700 đơn rủi ro, giảm FN) với tổng chi phí thấp nhất. Đây là **tham số vận hành**: chọn tỷ lệ
 chi phí theo doanh nghiệp (ngưỡng cao hơn nếu cảnh báo nhầm tốn kém).
 
 **2. SHAP — feature nào đẩy rủi ro.** Dùng TreeSHAP gốc của XGBoost (`pred_contribs`, không cần
@@ -247,11 +319,15 @@ thư viện `shap`). Top feature theo mean|SHAP|:
 
 | Feature | mean&#124;SHAP&#124; |
 |---|---|
-| delivery_delay_days | 0.257 |
-| delivery_days | 0.206 |
-| item_count | 0.165 |
-| estimate_buffer_days | 0.073 |
-| handover_days | 0.046 |
+| delivery_delay_days | 0.290 |
+| delivery_days | 0.245 |
+| item_count | 0.145 |
+| handover_days | 0.051 |
+| avg_product_volume_cm3 | 0.039 |
+
+> *Bảng từ lần chạy **22 cột** trên split ổn định. `estimate_buffer_days` (top-4 ở bản 28 cột)
+> đã bị tỉa vì trùng |r|≈1 với `delivery_delay_days` — tín hiệu của nó gộp vào feature #1
+> (delivery_delay_days ~0.29). Kết luận không đổi: nhóm giao hàng chi phối rủi ro.*
 
 Rủi ro "không hài lòng" **bị chi phối bởi nhóm feature giao hàng** — giao trễ/lâu hơn, buffer
 kỳ vọng hẹp → xác suất review thấp tăng. Đây là **đòn bẩy can thiệp được** (cải thiện tốc độ
@@ -262,21 +338,25 @@ logistics, củng cố độ tin cậy model. (SHAP phản ánh tương quan mod
 
 Optuna seed=42 cố định, nhưng RF/XGB với `n_jobs=-1` cho chênh lệch floating-point
 nhỏ giữa các lần chạy (thứ tự reduction đa luồng): F1-macro 5-class dao động
-~0.304-0.309, F1(nhị phân) ~0.47, ROC-AUC nhị phân ~0.72. Không đổi kết luận (A2 đạt
-cả 2 ngưỡng). Model B (KMeans) `random_state=42` + `n_init=10` → ổn định giữa các lần chạy.
+~0.30-0.31 (model thắng có thể đổi RF↔XGBoost, chênh < 0.005), F1(nhị phân) ~0.46,
+ROC-AUC nhị phân ~0.71. Không đổi kết luận (A2 đạt cả 2 ngưỡng). Model B (KMeans)
+`random_state=42` + `n_init=10` → ổn định giữa các lần chạy.
 
 ## Đề xuất cải thiện tiếp
 
-**Model A — dự đoán "không hài lòng"** (chẩn đoán cho thấy bias-limited, không overfit
-→ ưu tiên thêm tín hiệu hơn là regularize thêm):
+**Model A — dự đoán "không hài lòng"** (A2 nhị phân **tổng quát tốt**, gap train-test ~6%;
+ưu tiên thêm tín hiệu + chống drift theo thời gian):
 
+- **Retrain định kỳ chống drift** — temporal split cho thấy ROC-AUC tụt 0.72 → 0.67 theo thời
+  gian; đưa production cần lịch retrain + giám sát data drift.
 - Thêm feature mức seller (rating lịch sử, tỷ lệ đơn trễ của seller) — cần aggregation
   phức tạp hơn, cẩn thận leakage thời gian (chỉ dùng dữ liệu *trước* thời điểm đơn).
 - Calibrate xác suất (Platt/isotonic) nếu cần dùng probability trực tiếp để xếp hạng rủi ro.
 - Thử oversampling (SMOTE) cho lớp thiểu số thay vì chỉ class_weight.
-- Vì 5-class chạm trần do bias (train≈test≈0.32), không tune thêm 5-class nữa; nếu vẫn
-  cần đầu ra nhiều mức, thử **ordinal model** (coi 1★<...<5★ có thứ tự) thay vì phân loại
-  rời rạc — khai thác cấu trúc thứ hạng mà F1-macro hiện bỏ qua.
+- 5-class (XGBoost) **overfit** (train 0.51 vs test 0.33) nhưng test ceiling ~0.33 vẫn dưới
+  0.35 → regularize mạnh hơn thu hẹp gap nhưng khó vượt trần; nếu vẫn cần đầu ra nhiều mức, thử
+  **ordinal model** (coi 1★<...<5★ có thứ tự) thay vì phân loại rời rạc — khai thác cấu trúc
+  thứ hạng mà F1-macro hiện bỏ qua.
 
 > Đã làm: chọn ngưỡng theo chi phí kinh doanh + SHAP diễn giải — xem mục "Cải thiện
 > Model A" ở dưới.
@@ -297,13 +377,13 @@ cả 2 ngưỡng). Model B (KMeans) `random_state=42` + `n_init=10` → ổn đ�
 
 - `sql/08_model_features.sql` — view `Model_Features` (đã enrich); `sql/07_views/rfm_aggregation.sql` — RFM gốc cho Model B
 - `src/{extract,features,train_model,evaluate,predict,segment,diagnostics,interpret}.py` — pipeline ML tách module (notebook gọi vào đây)
-- `src/clean.py` — chạy lớp làm sạch SQL (sql/01–06) bằng 1 lệnh; `serve/{api,streamlit_demo}.py` — FastAPI + demo predict
+- `src/clean.py` — chạy lớp làm sạch SQL (sql/01–06) bằng 1 lệnh; `server/{api,streamlit_demo}.py` — FastAPI + demo predict
 - `notebooks/04_modeling_review_score.ipynb` — orchestrator Model A (2 biến thể)
 - `notebooks/05_clustering_kmeans.ipynb` — orchestrator Model B (KMeans + elbow + 3D scatter)
 - `notebooks/06_overfit_underfit_check.ipynb` — chẩn đoán overfit/underfit Model A (gap + learning curve)
 - `notebooks/07_model_a_interpretability.ipynb` — ngưỡng theo chi phí + SHAP (diễn giải Model A)
 - `notebooks/08_clustering_improve.ipynb` — cải thiện Model B (log-transform + validate + action)
-- `models/review_score_model.pkl` — RandomForest 5-class (không commit, xem `.gitignore`)
+- `models/review_score_model.pkl` — XGBoost 5-class (không commit, xem `.gitignore`)
 - `models/dissatisfaction_model.pkl` — XGBoost nhị phân + threshold (không commit)
 - `models/kmeans_model.pkl` — KMeans K=4 raw (pipeline gồm scaler, không commit)
 - `models/kmeans_log_model.pkl` — KMeans K=4 bản cải thiện (log1p + scaler, không commit)

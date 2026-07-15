@@ -167,7 +167,7 @@ Các file `.pkl` là model đã học xong, lưu lại để dùng ngay mà khô
 > Các file này **không** được đưa lên GitHub (có thể nặng) — ai cần thì chạy
 > notebook để tạo lại.
 
-### 📁 `serve/` — Đóng gói thành dịch vụ (MLOps)
+### 📁 `server/` — Đóng gói thành dịch vụ (MLOps)
 - `api.py` → biến model thành **API** (FastAPI). Gửi thông tin 1 đơn → nhận về
   xác suất bị review xấu.
 - `streamlit_demo.py` → trang web demo để bấm thử trực tiếp.
@@ -209,7 +209,9 @@ Dữ liệu có cột **bình luận** của khách. Nếu cho model đọc bìn
 
 Dự án **cố tình bỏ** cột bình luận, chỉ dùng thông tin **đã biết tại thời điểm
 giao hàng** (known-at-prediction-time): số ngày giao, giao trễ bao nhiêu, giá,
-phí ship, loại thanh toán... → tổng **28 đặc trưng** (xem `src/features.py`).
+phí ship, loại thanh toán... → ban đầu enrich **28 đặc trưng**, sau đó **tỉa còn 22
+cột** thực sự có ích (theo *permutation importance*, bỏ cột trùng lặp/vô nghĩa mà
+accuracy không đổi — xem `src/features.py`).
 
 ### 5.3. Bước "chế biến nguyên liệu" — Preprocessing (cơ chế)
 Máy tính **chỉ hiểu số**, và các thuật toán cần dữ liệu ở dạng "chuẩn hóa". Trong
@@ -227,8 +229,8 @@ Máy tính **chỉ hiểu số**, và các thuật toán cần dữ liệu ở d
 **b) Cột hạng mục (categorical)** — ví dụ `payment_type`, `customer_state`:
 - `OneHotEncoder`: máy không hiểu chữ "credit_card". Kỹ thuật này **biến mỗi giá
   trị thành 1 cột 0/1**. Ví dụ cột `payment_type` thành các cột `là_credit_card?`,
-  `là_boleto?`... với giá trị 1 (đúng) hoặc 0 (sai). Sau bước này, 28 đặc trưng
-  "nở" ra thành ~160 cột số.
+  `là_boleto?`... với giá trị 1 (đúng) hoặc 0 (sai). Sau bước này, 22 đặc trưng
+  "nở" ra thành ~150 cột số.
 - `handle_unknown='ignore'`: gặp giá trị lạ chưa từng thấy lúc học → bỏ qua, không
   crash.
 
@@ -315,18 +317,18 @@ Trước hết, 4 loại kết quả của một dự đoán nhị phân (**conf
 - **F1** = trung bình điều hòa của Precision và Recall — một con số cân bằng cả
   hai. Báo nhầm nhiều *hoặc* bỏ sót nhiều đều kéo F1 xuống.
 - **ROC-AUC** = khả năng **xếp hạng** đúng (đơn xấu có điểm rủi ro cao hơn đơn
-  tốt). 0.5 = đoán bừa, 1.0 = hoàn hảo. Dự án đạt **0.724**.
+  tốt). 0.5 = đoán bừa, 1.0 = hoàn hảo. Dự án đạt **0.713**.
 - **PR-AUC** = giống ROC-AUC nhưng tập trung vào lớp hiếm — phù hợp dữ liệu lệch.
-  Đạt 0.526, **gấp ~2.5×** mức ngẫu nhiên (0.21).
+  Đạt 0.506, **gấp ~2.4×** mức ngẫu nhiên (0.21).
 
 **Kết quả Model A (bản 2 lớp, XGBoost) — ĐẠT ✅**
 
 | Chỉ số | Giá trị | Mốc | |
 |---|---|---|---|
-| ROC-AUC | **0.724** | ≥ 0.70 | ✅ |
-| F1 (lớp xấu) | **0.475** | ≥ 0.45 | ✅ |
-| PR-AUC | 0.526 | ~2.5× baseline | ✅ |
-| Accuracy | 0.77 | — | |
+| ROC-AUC | **0.713** | ≥ 0.70 | ✅ |
+| F1 (lớp xấu) | **0.457** | ≥ 0.45 | ✅ |
+| PR-AUC | 0.506 | ~2.4× baseline | ✅ |
+| Accuracy | 0.76 | — | |
 
 Confusion matrix thật: `[[12778, 2339], [2046, 1987]]` → bắt được **1.987/4.033 ≈
 49%** đơn xấu ở ngưỡng cân bằng F1.
@@ -445,7 +447,7 @@ thay vì phí 1 cụm cho outlier. (`log1p` = log(1+x), chịu được giá tr�
 | Giá trị cao đang nguội | Lâu không mua, **từng chi nhiều** | Ưu tiên chăm sóc cá nhân — mất nhóm này **tốn nhất**! |
 | Trung thành / mua lặp lại | Mua nhiều lần (F~2.1) | Loyalty, giới thiệu bạn bè (referral) |
 
-> **Cách API tự đặt tên cụm:** trong [api.py](serve/api.py), nó lấy tâm cụm, "giải
+> **Cách API tự đặt tên cụm:** trong [api.py](server/api.py), nó lấy tâm cụm, "giải
 > log + giải scale" về R/F/M gốc, rồi suy ra tên theo luật (F≥1.5 → "trung thành";
 > R<120 → "khách mới"...) — không hard-code, nên đúng kể cả khi train lại.
 
@@ -473,8 +475,8 @@ Chạy lần lượt `notebooks/04`, `05`, `08` → tạo ra các file `.pkl` tr
 
 ### Demo dự đoán trực tiếp (MLOps)
 ```bash
-uvicorn serve.api:app --reload                  # bật API tại http://127.0.0.1:8000/docs
-streamlit run serve/streamlit_demo.py           # bật demo (cửa sổ khác)
+uvicorn server.api:app --reload                  # bật API tại http://127.0.0.1:8000/docs
+streamlit run server/streamlit_demo.py           # bật demo (cửa sổ khác)
 ```
 
 API có 4 "cửa":

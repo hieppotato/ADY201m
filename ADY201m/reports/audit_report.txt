@@ -75,9 +75,11 @@ Nhận xét quan trọng:
 - olist_order_reviews_dataset: 789 review_id bị trùng (1 review_id gắn với
   nhiều order_id). Đây là quirk đã biết của bộ dữ liệu Olist công khai (một
   review có thể áp dụng cho nhiều đơn hàng cùng lúc), KHÔNG phải lỗi ingest.
-  Hiện tại notebooks/dashboard đang đọc olist_order_reviews_dataset ở dạng RAW
-  (chưa có Cleaned_Orders_Reviews view) — cần lưu ý nếu dùng review_id để
-  JOIN/group, vì có thể nhân bản số liệu.
+  Tại thời điểm audit Phase 1, notebooks/dashboard đọc olist_order_reviews_dataset
+  ở dạng RAW — cần lưu ý nếu dùng review_id để JOIN/group, vì có thể nhân bản số liệu.
+  [Cập nhật Phase 2: view Cleaned_Order_Reviews (sql/06) đã khử trùng theo order_id
+  (ROW_NUMBER giữ review mới nhất/đơn); model + notebooks 01/04 dùng view này, không
+  còn đọc RAW nên nhãn per-order hợp lệ.]
 
 ================================================================================
 KẾT LUẬN: Ingest Phase 1 đạt yêu cầu — đủ 9/9 bảng, không có NULL bất thường ở
