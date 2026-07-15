@@ -67,7 +67,9 @@ SELECT
     pa.payment_count,
     pa.has_voucher,
     c.customer_state,
-    s.seller_state,
+    -- UPPER+TRIM cho khớp cách chuẩn hoá customer_state ở Cleaned_Customers (03) →
+    -- same_state (features.py) so sánh 2 vế cùng dạng, tránh skew.
+    UPPER(LTRIM(RTRIM(s.seller_state))) AS seller_state,
     ISNULL(t.product_category_name_english, 'unknown') AS product_category,
     r.review_score
 FROM Cleaned_Orders o

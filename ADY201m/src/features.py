@@ -13,14 +13,23 @@ from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 
+# Feature set model dùng = bản đã TỈA theo permutation importance (LEAN-A, 2026-07-14):
+# bỏ 6 cột trùng lặp/không đóng góp — delivered_late (bản thô của delivery_delay_days,
+# perm-imp ≈ 0), estimate_buffer_days / payment_to_price_ratio / total_payment_value (trùng
+# |r|≈1 với delivery_delay_days / freight_ratio / price), payment_count (perm-imp âm),
+# has_voucher (~0). CV PR-AUC không đổi (≈0.511). engineer_features() vẫn tính CẢ các cột
+# đã bỏ (EDA tương quan ở notebook 01 dùng chúng để minh hoạ đa cộng tuyến; model bỏ qua
+# cột thừa qua ColumnTransformer nên .pkl cũ + api.py không vỡ).
 NUMERIC_COLS = ['delivery_days', 'delivery_delay_days', 'approval_hours', 'handover_days',
-                'estimated_delivery_days', 'estimate_buffer_days', 'price', 'freight_value',
-                'freight_ratio', 'price_per_item', 'payment_to_price_ratio', 'item_count',
-                'seller_count', 'payment_installments', 'total_payment_value', 'payment_count',
+                'estimated_delivery_days', 'price', 'freight_value', 'freight_ratio',
+                'price_per_item', 'item_count', 'seller_count', 'payment_installments',
                 'avg_photos_qty', 'avg_description_length', 'avg_product_weight_g',
                 'avg_product_volume_cm3']
 CATEGORICAL_COLS = ['payment_type', 'customer_state', 'seller_state', 'product_category',
-                    'order_month', 'same_state', 'has_voucher', 'delivered_late']
+                    'order_month', 'same_state']
+# Lưu ý: order_month OneHot -> mất tính chu kỳ (tháng 12 và tháng 1 kề nhau bị coi là
+# xa nhau). Với model cây (RF/XGBoost) không ảnh hưởng; nếu chuyển sang LogReg nên cân
+# nhắc mã hoá sin/cos (cyclical) thay OneHot.
 
 
 def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
