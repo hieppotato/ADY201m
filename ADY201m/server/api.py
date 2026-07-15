@@ -1,12 +1,13 @@
 """FastAPI — đóng gói model Phase 5 thành REST API (MLOps).
 
 Chạy (từ thư mục gốc dự án):
-    uvicorn serve.api:app --reload
+    uvicorn server.api:app --reload
 Docs tương tác: http://127.0.0.1:8000/docs
 
 Nạp model từ `models/` (sinh ra bằng notebook 04 + 08). Logic dự đoán/feature
 engineering tái dùng từ `src/` — API chỉ là lớp vận chuyển, không viết lại logic.
 """
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import numpy as np
@@ -34,9 +35,6 @@ DEFAULTS = {
     'product_category': 'bed_bath_table', 'order_month': 8, 'has_voucher': 0,
 }
 
-app = FastAPI(title="Olist ML API", version="1.0",
-              description="Dự đoán review tiêu cực + phân cụm khách hàng (Phase 5).")
-
 _models: dict = {}
 _segment_names: dict = {}
 
@@ -59,8 +57,9 @@ def _segment_label_names(pipeline) -> dict:
     return names
 
 
-@app.on_event("startup")
-def _load():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Nạp model lúc khởi động (lifespan handler — thay @app.on_event('startup') đã deprecated).
     for key, fname in [("dissat", "dissatisfaction_model.pkl"),
                        ("review", "review_score_model.pkl"),
                        ("segment", "kmeans_log_model.pkl")]:
@@ -69,6 +68,12 @@ def _load():
             _models[key] = load_model(str(path))
     if "segment" in _models:
         _segment_names.update(_segment_label_names(_models["segment"]["pipeline"]))
+    yield
+
+
+app = FastAPI(title="Olist ML API", version="1.0",
+              description="Dự đoán review tiêu cực + phân cụm khách hàng (Phase 5).",
+              lifespan=lifespan)
 
 
 # ----------------------------- schemas -----------------------------
@@ -81,9 +86,11 @@ class OrderFeatures(BaseModel):
     approval_hours: float = DEFAULTS['approval_hours']
     handover_days: float = DEFAULTS['handover_days']
     estimated_delivery_days: float = DEFAULTS['estimated_delivery_days']
-    price: float = DEFAULTS['price']
+    price: float = Field(DEFAULTS['price'], gt=0,
+        description="Tổng giá sản phẩm (>0 — mẫu số của freight_ratio/price_per_item)")
     freight_value: float = DEFAULTS['freight_value']
-    item_count: int = DEFAULTS['item_count']
+    item_count: int = Field(DEFAULTS['item_count'], gt=0,
+        description="Số item (>0 — mẫu số của price_per_item)")
     seller_count: int = DEFAULTS['seller_count']
     payment_installments: int = DEFAULTS['payment_installments']
     total_payment_value: float = DEFAULTS['total_payment_value']
@@ -123,8 +130,13 @@ def predict_dissat(order: OrderFeatures):
     if "dissat" not in _models:
         raise HTTPException(503, "dissatisfaction_model.pkl chưa có — chạy notebook 04.")
     m = _models["dissat"]
-    labels, proba = predict_dissatisfaction(m, _feature_row(order))
-    p = float(proba[0])
+    try:
+        labels, proba = predict_dissatisfaction(m, _feature_row(order))
+        p = float(proba[0])
+    except Exception as e:
+        raise HTTPException(500, f"Lỗi khi dự đoán: {type(e).__name__}: {e}")
+    if not np.isfinite(p):
+        raise HTTPException(422, "Feature sinh ra giá trị NaN/inf — kiểm tra lại input đơn hàng.")
     level = "cao" if p >= m["threshold"] else ("trung bình" if p >= m["threshold"] * 0.6 else "thấp")
     return {"dissatisfaction_proba": round(p, 4), "threshold": round(m["threshold"], 4),
             "will_be_negative": bool(labels[0]), "risk_level": level}
@@ -135,7 +147,10 @@ def predict_review(order: OrderFeatures):
     """Dự đoán review_score 1-5★ (model 5-class — phụ)."""
     if "review" not in _models:
         raise HTTPException(503, "review_score_model.pkl chưa có — chạy notebook 04.")
-    pred = predict_review_score(_models["review"], _feature_row(order))
+    try:
+        pred = predict_review_score(_models["review"], _feature_row(order))
+    except Exception as e:
+        raise HTTPException(500, f"Lỗi khi dự đoán: {type(e).__name__}: {e}")
     return {"predicted_review_score": int(pred[0])}
 
 

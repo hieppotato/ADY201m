@@ -1,8 +1,8 @@
 """Streamlit demo nhỏ — gọi FastAPI để dự đoán trực tiếp (MLOps end-to-end).
 
 Chạy (cần API chạy trước ở cổng 8000):
-    uvicorn serve.api:app          # terminal 1
-    streamlit run serve/streamlit_demo.py   # terminal 2
+    uvicorn server.api:app          # terminal 1
+    streamlit run server/streamlit_demo.py   # terminal 2
 """
 import os
 
@@ -19,7 +19,7 @@ try:
     health = requests.get(f"{API}/health", timeout=3).json()
     st.success(f"API OK · models: {', '.join(health['models_loaded'])}")
 except Exception:
-    st.error(f"Không kết nối được API ở {API}. Chạy: `uvicorn serve.api:app` trước.")
+    st.error(f"Không kết nối được API ở {API}. Chạy: `uvicorn server.api:app` trước.")
     st.stop()
 
 tab1, tab2 = st.tabs(["⚠️ Dự đoán review tiêu cực", "👥 Phân cụm khách hàng"])
