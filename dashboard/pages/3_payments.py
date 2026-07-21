@@ -7,6 +7,9 @@ Phân tích thanh toán — Nhóm B (Revenue & Payments).
 import streamlit as st
 import pandas as pd
 from utils.db import load_table, load_view
+from utils.style import apply_custom_css
+
+apply_custom_css()
 from utils.charts import (
     chart_payment_pie,
     chart_payment_value_by_type,

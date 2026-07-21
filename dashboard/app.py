@@ -7,6 +7,9 @@ Chạy: cd dashboard && streamlit run app.py
 import streamlit as st
 import pandas as pd
 from utils.db import load_table
+from utils.style import apply_custom_css
+
+apply_custom_css()
 
 st.set_page_config(
     page_title="Olist Analytics",

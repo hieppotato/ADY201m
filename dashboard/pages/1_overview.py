@@ -6,6 +6,9 @@ KPI Cards + Business Overview charts (Nhóm A).
 import streamlit as st
 import pandas as pd
 from utils.db import load_table, load_view
+from utils.style import apply_custom_css
+
+apply_custom_css()
 from utils.charts import (
     chart_monthly_orders,
     chart_quarterly_revenue,
@@ -64,10 +67,8 @@ st.markdown("""
 """)
 
 # ── Charts Row 3 ──────────────────────────────────────────────────────────────
-col_c, col_d = st.columns(2)
-with col_c:
-    st.plotly_chart(chart_orders_by_weekday(orders), use_container_width=True)
-    st.markdown("> **Insight:** Thứ Hai và Thứ Ba là ngày đặt hàng nhiều nhất.")
-with col_d:
-    st.plotly_chart(chart_hour_heatmap(orders), use_container_width=True)
-    st.markdown("> **Insight:** Giờ cao điểm: 10:00–14:00 và 20:00–22:00.")
+st.plotly_chart(chart_orders_by_weekday(orders), use_container_width=True)
+st.markdown("> **Insight:** Thứ Hai và Thứ Ba là ngày đặt hàng nhiều nhất.")
+
+st.plotly_chart(chart_hour_heatmap(orders), use_container_width=True)
+st.markdown("> **Insight:** Giờ cao điểm: 10:00–14:00 và 20:00–22:00.")

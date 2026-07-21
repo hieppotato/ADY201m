@@ -7,6 +7,9 @@ Choropleth map 27 bang · Folium Heatmap · Top city · Seller vs Customer
 import streamlit as st
 import pandas as pd
 import json
+from utils.style import apply_custom_css
+
+apply_custom_css()
 import requests
 import folium
 from folium.plugins import HeatMap
